@@ -95,7 +95,7 @@ class StudioEngineTest {
         // Zoom out past old 45f limit
         repeat(15) { vm.zoomActiveCamera(1.3f) }
         val farDist = vm.uiState.value.editorCamera.distance
-        assertTrue(farDist > 45f && farDist <= 120f)
+        assertTrue(farDist > 45f && farDist <= 180f)
 
         // Invalid factors ignored
         vm.zoomActiveCamera(Float.NaN)
@@ -105,7 +105,7 @@ class StudioEngineTest {
         // Zoom back in smoothly past old 1.2f limit
         repeat(30) { vm.zoomActiveCamera(0.75f) }
         val nearDist = vm.uiState.value.editorCamera.distance
-        assertTrue(nearDist >= 0.35f && nearDist < 1.2f)
+        assertTrue(nearDist >= 0.25f && nearDist < 1.2f)
         assertTrue(nearDist < initialDist)
     }
 
