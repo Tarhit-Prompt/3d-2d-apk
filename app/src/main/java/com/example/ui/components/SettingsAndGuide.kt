@@ -1,0 +1,159 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.example.model.RenderSettings
+import com.example.ui.theme.BgHeader
+import com.example.ui.theme.BtnFillEnd
+import com.example.ui.theme.DividerColor
+import com.example.ui.theme.IconActive
+import com.example.ui.theme.IconDefault
+import com.example.ui.theme.TextTitle
+
+@Composable
+fun SettingsSheetContent(
+    settings: RenderSettings,
+    onUpdate: ((RenderSettings) -> RenderSettings) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        StudioToggleRow(
+            title = "2D Image Shadows",
+            subtitle = "Global toggle for shadows cast by imported 2D images (OFF by default)",
+            checked = settings.image2dShadows,
+            onCheckedChange = { v -> onUpdate { it.copy(image2dShadows = v) } }
+        )
+        StudioToggleRow(
+            title = "3D Object Shadows",
+            subtitle = "Enable real-time directional PCF shadow map",
+            checked = settings.object3dShadows,
+            onCheckedChange = { v -> onUpdate { it.copy(object3dShadows = v) } }
+        )
+        StudioToggleRow(
+            title = "Show Scene Camera 3D Object",
+            subtitle = "Display the filming camera rig inside the 3D scene",
+            checked = settings.showSceneCameraObject,
+            onCheckedChange = { v -> onUpdate { it.copy(showSceneCameraObject = v) } }
+        )
+        StudioToggleRow(
+            title = "Show Perspective Grid",
+            subtitle = "Anti-aliased Y = 0 studio floor grid",
+            checked = settings.showGrid,
+            onCheckedChange = { v -> onUpdate { it.copy(showGrid = v) } }
+        )
+        StudioToggleRow(
+            title = "Snap to Grid & Angle",
+            subtitle = "Pos: ${settings.gridStep}m · Rot: ${settings.rotationSnapDeg.toInt()}° during gizmo drags",
+            checked = settings.snapToGrid,
+            onCheckedChange = { v -> onUpdate { it.copy(snapToGrid = v) } }
+        )
+        Text(
+            text = "Position Grid Step",
+            style = MaterialTheme.typography.labelLarge,
+            color = IconActive
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(0.25f, 0.5f, 1.0f, 2.0f).forEach { step ->
+                StudioPresetChip(
+                    label = "${step}m",
+                    selected = kotlin.math.abs(settings.gridStep - step) < 0.01f,
+                    onClick = { onUpdate { it.copy(gridStep = step, snapToGrid = true) } },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Text(
+            text = "Rotation Angle Snap",
+            style = MaterialTheme.typography.labelLarge,
+            color = IconActive
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(5f, 15f, 30f, 45f, 90f).forEach { deg ->
+                StudioPresetChip(
+                    label = "${deg.toInt()}°",
+                    selected = kotlin.math.abs(settings.rotationSnapDeg - deg) < 0.5f,
+                    onClick = { onUpdate { it.copy(rotationSnapDeg = deg, snapToGrid = true) } },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        StudioToggleRow(
+            title = "Unlocked High FPS (120–240Hz)",
+            subtitle = "Run OpenGL ES loop uncapped for high-refresh displays",
+            checked = settings.unlockedFps,
+            onCheckedChange = { v -> onUpdate { it.copy(unlockedFps = v) } }
+        )
+    }
+}
+
+@Composable
+fun GestureGuideDialog(
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgHeader,
+        title = {
+            Text(
+                text = "Touch & Studio Controls",
+                style = MaterialTheme.typography.titleMedium,
+                color = TextTitle
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GestureRow("Double-Tap Viewport", "Reset camera immediately to normal perspective view")
+                GestureRow("1-Finger Drag", "Orbit 3D viewport camera around target")
+                GestureRow("2-Finger Drag", "Pan camera horizontally and vertically")
+                GestureRow("Pinch In / Out", "Smoothly zoom camera distance")
+                GestureRow("Tap Object", "Select object (enable Multi-Select in Layers for multiple)")
+                GestureRow("Drag Gizmo Handle", "Move (arrows), Rotate (3D rings), or Scale (box handles)")
+                GestureRow("Grid & Angle Snapping", "Use bottom Snap pill when a tool is active to snap Move, Rotate & Align")
+                GestureRow("Transform Undo / Redo", "Top-right Undo & Redo buttons revert or replay gizmo & inspector edits")
+                GestureRow("Swipe Sheet Down", "Drag any bottom tool sheet downward to dismiss")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Got It", color = IconActive)
+            }
+        }
+    )
+}
+
+@Composable
+private fun GestureRow(action: String, detail: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(BtnFillEnd)
+            .border(1.dp, DividerColor, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(text = action, style = MaterialTheme.typography.labelLarge, color = TextTitle)
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(text = detail, style = MaterialTheme.typography.bodySmall, color = IconDefault)
+    }
+}

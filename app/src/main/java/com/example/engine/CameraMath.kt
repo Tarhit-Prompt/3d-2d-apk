@@ -1,0 +1,323 @@
+package com.example.engine
+
+import android.opengl.Matrix
+import com.example.model.CameraAnimationState
+import com.example.model.CameraMovementPreset
+import com.example.model.CameraRigState
+import com.example.model.Vec3
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.tan
+
+data class ComputedCamera(
+    val rig: CameraRigState,
+    val eye: Vec3,
+    val target: Vec3,
+    val up: Vec3,
+    val viewMatrix: FloatArray,
+    val projMatrix: FloatArray,
+    val viewProjMatrix: FloatArray
+)
+
+object CameraMath {
+
+    fun easeInOutCubic(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return if (x < 0.5f) 4f * x * x * x else 1f - Math.pow((-2f * x + 2f).toDouble(), 3.0).toFloat() / 2f
+    }
+
+    fun resolveAnimationAt(anim: CameraAnimationState, nowNs: Long): CameraAnimationState {
+        if (!anim.isPlaying || anim.startTimeNs <= 0L || nowNs <= 0L) return anim
+        val dur = max(0.5f, anim.durationSec)
+        val elapsedSec = ((nowNs - anim.startTimeNs) / 1_000_000_000.0).toFloat().coerceAtLeast(0f)
+        return if (anim.loop) {
+            val cyclePeriod = dur + 1.0f
+            val cycleElapsed = elapsedSec % cyclePeriod
+            if (cycleElapsed < dur) {
+                anim.copy(progress = (cycleElapsed / dur).coerceIn(0f, 1f), pauseRemainingSec = 0f)
+            } else {
+                anim.copy(progress = 1f, pauseRemainingSec = (cyclePeriod - cycleElapsed).coerceIn(0f, 1f))
+            }
+        } else {
+            val p = (elapsedSec / dur).coerceIn(0f, 1f)
+            anim.copy(progress = p, pauseRemainingSec = 0f)
+        }
+    }
+
+    fun applyAnimation(
+        base: CameraRigState,
+        anim: CameraAnimationState,
+        trackingTarget: Vec3?,
+        nowNs: Long = 0L
+    ): CameraRigState {
+        val resolvedAnim = if (nowNs > 0L) resolveAnimationAt(anim, nowNs) else anim
+        val baseWithTrack = if (resolvedAnim.subjectTracking && trackingTarget != null) {
+            base.copy(panX = trackingTarget.x, panY = trackingTarget.y, panZ = trackingTarget.z)
+        } else {
+            base
+        }
+
+        if (!resolvedAnim.isPlaying && resolvedAnim.progress <= 0.0001f) {
+            return baseWithTrack
+        }
+
+        val e = easeInOutCubic(resolvedAnim.progress)
+        return when (resolvedAnim.preset) {
+            CameraMovementPreset.ORBIT_360 ->
+                baseWithTrack.copy(azimuthDeg = baseWithTrack.azimuthDeg + 360f * e)
+
+            CameraMovementPreset.ORBIT_LEFT ->
+                baseWithTrack.copy(azimuthDeg = baseWithTrack.azimuthDeg - 90f * e)
+
+            CameraMovementPreset.ORBIT_RIGHT ->
+                baseWithTrack.copy(azimuthDeg = baseWithTrack.azimuthDeg + 90f * e)
+
+            CameraMovementPreset.CINEMATIC_ORBIT ->
+                baseWithTrack.copy(
+                    azimuthDeg = baseWithTrack.azimuthDeg + 120f * e,
+                    elevationDeg = (baseWithTrack.elevationDeg + sin(e * PI).toFloat() * 14f).coerceIn(-80f, 85f),
+                    distance = (baseWithTrack.distance * (1f - 0.18f * sin(e * PI).toFloat())).coerceIn(1.2f, 40f)
+                )
+
+            CameraMovementPreset.DOLLY_IN ->
+                baseWithTrack.copy(distance = (baseWithTrack.distance * (1f - 0.52f * e)).coerceIn(1.2f, 40f))
+
+            CameraMovementPreset.DOLLY_OUT ->
+                baseWithTrack.copy(distance = (baseWithTrack.distance * (1f + 0.85f * e)).coerceIn(1.2f, 45f))
+
+            CameraMovementPreset.DOLLY_ZOOM -> {
+                // Classic Hitchcock Vertigo effect: maintain subject framing width while changing FOV & distance
+                val startDist = baseWithTrack.distance.coerceIn(2f, 20f)
+                val startFovRad = Math.toRadians(baseWithTrack.fovDeg.toDouble())
+                val frustumHalfH = tan(startFovRad * 0.5) * startDist
+                val newDist = (startDist * (1f + 1.15f * e)).coerceIn(1.5f, 35f)
+                val newFov = Math.toDegrees(2.0 * kotlin.math.atan(frustumHalfH / newDist)).toFloat().coerceIn(14f, 100f)
+                baseWithTrack.copy(distance = newDist, fovDeg = newFov)
+            }
+
+            CameraMovementPreset.CRASH_ZOOM -> {
+                val fastEase = easeInOutCubic((resolvedAnim.progress * 1.15f).coerceIn(0f, 1f))
+                baseWithTrack.copy(
+                    distance = (baseWithTrack.distance * (1f - 0.65f * fastEase)).coerceIn(1.1f, 40f),
+                    fovDeg = (baseWithTrack.fovDeg - 18f * fastEase).coerceIn(18f, 95f)
+                )
+            }
+
+            CameraMovementPreset.PAN_LEFT ->
+                baseWithTrack.copy(azimuthDeg = baseWithTrack.azimuthDeg - 45f * e)
+
+            CameraMovementPreset.PAN_RIGHT ->
+                baseWithTrack.copy(azimuthDeg = baseWithTrack.azimuthDeg + 45f * e)
+
+            CameraMovementPreset.TRACK_LEFT -> {
+                val rad = Math.toRadians(baseWithTrack.azimuthDeg.toDouble())
+                val rightX = cos(rad).toFloat()
+                val rightZ = -sin(rad).toFloat()
+                val shift = -2.6f * e
+                baseWithTrack.copy(
+                    panX = baseWithTrack.panX + rightX * shift,
+                    panZ = baseWithTrack.panZ + rightZ * shift
+                )
+            }
+
+            CameraMovementPreset.TRACK_RIGHT -> {
+                val rad = Math.toRadians(baseWithTrack.azimuthDeg.toDouble())
+                val rightX = cos(rad).toFloat()
+                val rightZ = -sin(rad).toFloat()
+                val shift = 2.6f * e
+                baseWithTrack.copy(
+                    panX = baseWithTrack.panX + rightX * shift,
+                    panZ = baseWithTrack.panZ + rightZ * shift
+                )
+            }
+
+            CameraMovementPreset.TILT_UP ->
+                baseWithTrack.copy(elevationDeg = (baseWithTrack.elevationDeg + 32f * e).coerceIn(-82f, 86f))
+
+            CameraMovementPreset.TILT_DOWN ->
+                baseWithTrack.copy(elevationDeg = (baseWithTrack.elevationDeg - 32f * e).coerceIn(-82f, 86f))
+
+            CameraMovementPreset.DRONE_CRANE ->
+                baseWithTrack.copy(
+                    elevationDeg = (baseWithTrack.elevationDeg + 34f * e).coerceIn(-80f, 85f),
+                    distance = (baseWithTrack.distance * (1f + 0.55f * e)).coerceIn(1.2f, 45f),
+                    azimuthDeg = baseWithTrack.azimuthDeg + 25f * e
+                )
+
+            CameraMovementPreset.ARC_SHOT ->
+                baseWithTrack.copy(
+                    azimuthDeg = baseWithTrack.azimuthDeg + 150f * e,
+                    elevationDeg = (baseWithTrack.elevationDeg + 10f * sin(e * PI).toFloat()).coerceIn(-80f, 85f)
+                )
+        }
+    }
+
+    fun computeEye(rig: CameraRigState): Vec3 {
+        val az = Math.toRadians(rig.azimuthDeg.toDouble())
+        val el = Math.toRadians(rig.elevationDeg.coerceIn(-88f, 88f).toDouble())
+        val cosEl = cos(el).toFloat()
+        val sinEl = sin(el).toFloat()
+        val sinAz = sin(az).toFloat()
+        val cosAz = cos(az).toFloat()
+        val dist = max(0.25f, rig.distance)
+        return Vec3(
+            rig.panX + dist * cosEl * sinAz,
+            rig.panY + dist * sinEl,
+            rig.panZ + dist * cosEl * cosAz
+        )
+    }
+
+    fun rigWithFixedEye(
+        eye: Vec3,
+        azimuthDeg: Float,
+        elevationDeg: Float,
+        rollDeg: Float,
+        base: CameraRigState
+    ): CameraRigState {
+        val clampedEl = elevationDeg.coerceIn(-86f, 86f)
+        val azRad = Math.toRadians(azimuthDeg.toDouble())
+        val elRad = Math.toRadians(clampedEl.toDouble())
+        val cosEl = cos(elRad).toFloat()
+        val sinEl = sin(elRad).toFloat()
+        val sinAz = sin(azRad).toFloat()
+        val cosAz = cos(azRad).toFloat()
+        val dist = max(0.25f, base.distance)
+        return base.copy(
+            azimuthDeg = azimuthDeg,
+            elevationDeg = clampedEl,
+            rollDeg = rollDeg,
+            panX = eye.x - dist * cosEl * sinAz,
+            panY = eye.y - dist * sinEl,
+            panZ = eye.z - dist * cosEl * cosAz
+        )
+    }
+
+    fun compute(
+        rig: CameraRigState,
+        aspect: Float,
+        near: Float = 0.05f,
+        far: Float = 400f
+    ): ComputedCamera {
+        val target = Vec3(rig.panX, rig.panY, rig.panZ)
+        val eye = computeEye(rig)
+
+        // Base world up, rotated by rollDeg (Dutch tilt) around view forward vector
+        val fx = target.x - eye.x
+        val fy = target.y - eye.y
+        val fz = target.z - eye.z
+        val fLen = max(1e-5f, kotlin.math.sqrt(fx * fx + fy * fy + fz * fz))
+        val fnx = fx / fLen
+        val fny = fy / fLen
+        val fnz = fz / fLen
+
+        val upWorld = Vec3(0f, 1f, 0f)
+        val up = if (kotlin.math.abs(rig.rollDeg) > 0.01f) {
+            rotateVectorAroundAxis(upWorld, Vec3(fnx, fny, fnz), Math.toRadians(rig.rollDeg.toDouble()).toFloat())
+        } else {
+            upWorld
+        }
+
+        val view = FloatArray(16)
+        Matrix.setLookAtM(view, 0, eye.x, eye.y, eye.z, target.x, target.y, target.z, up.x, up.y, up.z)
+
+        val proj = FloatArray(16)
+        Matrix.perspectiveM(proj, 0, rig.fovDeg.coerceIn(12f, 110f), max(0.1f, aspect), near, far)
+
+        val vp = FloatArray(16)
+        Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
+
+        return ComputedCamera(rig, eye, target, up, view, proj, vp)
+    }
+
+    private fun rotateVectorAroundAxis(v: Vec3, axis: Vec3, angleRad: Float): Vec3 {
+        val c = cos(angleRad)
+        val s = sin(angleRad)
+        val dot = v.x * axis.x + v.y * axis.y + v.z * axis.z
+        val cx = axis.y * v.z - axis.z * v.y
+        val cy = axis.z * v.x - axis.x * v.z
+        val cz = axis.x * v.y - axis.y * v.x
+        return Vec3(
+            v.x * c + cx * s + axis.x * dot * (1f - c),
+            v.y * c + cy * s + axis.y * dot * (1f - c),
+            v.z * c + cz * s + axis.z * dot * (1f - c)
+        )
+    }
+}
+
+/**
+ * Frame-rate-independent exponential damping filter for butter-smooth camera orbit, pan, zoom,
+ * and angle-preset transitions across 60Hz–240Hz displays.
+ */
+class CameraRigSmoother {
+    private var current: CameraRigState? = null
+
+    fun snapTo(target: CameraRigState): CameraRigState {
+        current = target
+        return target
+    }
+
+    fun step(
+        target: CameraRigState,
+        dtSec: Float,
+        stiffness: Float = 26f,
+        preserveExactContinuousAzimuth: Boolean = false
+    ): CameraRigState {
+        val cur = current
+        if (cur == null || dtSec <= 0f || stiffness <= 0f) {
+            current = target
+            return target
+        }
+
+        val dt = dtSec.coerceIn(0.0005f, 0.05f)
+        val alpha = 1f - exp(-stiffness * dt)
+
+        val dAz = if (preserveExactContinuousAzimuth) {
+            target.azimuthDeg - cur.azimuthDeg
+        } else {
+            ((target.azimuthDeg - cur.azimuthDeg) % 360f + 540f) % 360f - 180f
+        }
+        val dEl = target.elevationDeg - cur.elevationDeg
+        val dDist = target.distance - cur.distance
+        val dFov = target.fovDeg - cur.fovDeg
+        val dPanX = target.panX - cur.panX
+        val dPanY = target.panY - cur.panY
+        val dPanZ = target.panZ - cur.panZ
+        val dRoll = target.rollDeg - cur.rollDeg
+        val dAperture = target.apertureFStop - cur.apertureFStop
+        val dFocus = target.focusDistance - cur.focusDistance
+
+        val converged = abs(dAz) < 0.005f &&
+            abs(dEl) < 0.005f &&
+            abs(dDist) < 0.0005f &&
+            abs(dFov) < 0.005f &&
+            abs(dPanX) < 0.0005f &&
+            abs(dPanY) < 0.0005f &&
+            abs(dPanZ) < 0.0005f &&
+            abs(dRoll) < 0.005f &&
+            abs(dAperture) < 0.002f &&
+            abs(dFocus) < 0.002f
+
+        val next = if (converged) {
+            target
+        } else {
+            target.copy(
+                azimuthDeg = cur.azimuthDeg + dAz * alpha,
+                elevationDeg = cur.elevationDeg + dEl * alpha,
+                distance = cur.distance + dDist * alpha,
+                fovDeg = cur.fovDeg + dFov * alpha,
+                panX = cur.panX + dPanX * alpha,
+                panY = cur.panY + dPanY * alpha,
+                panZ = cur.panZ + dPanZ * alpha,
+                rollDeg = cur.rollDeg + dRoll * alpha,
+                apertureFStop = cur.apertureFStop + dAperture * alpha,
+                focusDistance = cur.focusDistance + dFocus * alpha
+            )
+        }
+        current = next
+        return next
+    }
+}
