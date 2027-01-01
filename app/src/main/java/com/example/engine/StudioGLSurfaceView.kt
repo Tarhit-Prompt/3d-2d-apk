@@ -215,7 +215,7 @@ class StudioGLSurfaceView(
                 } else {
                     state.activeTool
                 }
-                activeGizmoHandle = if (!justDoubleTapped && cam != null && gizmoCenter != null && effectiveTool != TransformTool.NONE) {
+                activeGizmoHandle = if (!state.handToolEnabled && !justDoubleTapped && cam != null && gizmoCenter != null && effectiveTool != TransformTool.NONE) {
                     val ray = Raycaster.screenToRay(event.x, event.y, width.toFloat(), height.toFloat(), cam.viewProjMatrix)
                     if (ray != null) {
                         Raycaster.hitTestGizmo(ray, gizmoCenter, cam.eye, effectiveTool)
@@ -253,10 +253,12 @@ class StudioGLSurfaceView(
                     val midX = (event.getX(0) + event.getX(1)) * 0.5f
                     val midY = (event.getY(0) + event.getY(1)) * 0.5f
 
-                    if (dist > 4f) {
-                        if (lastPinchDist > 4f) {
-                            val factor = (lastPinchDist / dist).coerceIn(0.65f, 1.5f)
-                            listener.onZoomFactor(factor)
+                    if (dist > 2f) {
+                        if (lastPinchDist > 2f) {
+                            val ratio = lastPinchDist / dist
+                            if (ratio.isFinite() && ratio > 0f) {
+                                listener.onZoomFactor(ratio.coerceIn(0.35f, 2.8f))
+                            }
                         }
                         lastPinchDist = dist
                     }
@@ -285,6 +287,8 @@ class StudioGLSurfaceView(
                                 cam.eye
                             )
                         }
+                    } else if (state.handToolEnabled) {
+                        listener.onPanDelta(dx, dy)
                     } else {
                         listener.onOrbitDelta(-dx * 0.34f, dy * 0.30f)
                     }
@@ -297,6 +301,7 @@ class StudioGLSurfaceView(
             MotionEvent.ACTION_POINTER_UP -> {
                 lastPinchDist = 0f
                 if (count <= 2) {
+                    isMultiTouch = false
                     val remainIdx = if (event.actionIndex == 0) 1 else 0
                     if (remainIdx < count) {
                         lastTouchX = event.getX(remainIdx)
@@ -308,7 +313,7 @@ class StudioGLSurfaceView(
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 lastPinchDist = 0f
-                if (!justDoubleTapped && !isMultiTouch && !hasMovedSignificantly && activeGizmoHandle == GizmoHandle.NONE && action == MotionEvent.ACTION_UP) {
+                if (!state.handToolEnabled && !justDoubleTapped && !isMultiTouch && !hasMovedSignificantly && activeGizmoHandle == GizmoHandle.NONE && action == MotionEvent.ACTION_UP) {
                     val cam = lastComputedCam
                     val ray = if (cam != null) {
                         Raycaster.screenToRay(event.x, event.y, width.toFloat(), height.toFloat(), cam.viewProjMatrix)

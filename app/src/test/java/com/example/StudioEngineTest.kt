@@ -243,4 +243,22 @@ class StudioEngineTest {
         val reset = vm.uiState.value.objects.first { it.id == firstObj.id }.threeDShadow
         assertEquals(com.example.model.ThreeDShadowConfig(), reset)
     }
+
+    @Test
+    fun `hand tool toggles cleanly and zoom unlocks across full range`() {
+        val vm = StudioViewModel()
+        assertFalse(vm.uiState.value.handToolEnabled)
+        vm.toggleHandTool()
+        assertTrue(vm.uiState.value.handToolEnabled)
+        vm.toggleHandTool()
+        assertFalse(vm.uiState.value.handToolEnabled)
+
+        // Zoom way in and way out without getting stuck
+        vm.zoomActiveCamera(0.05f)
+        assertTrue(vm.uiState.value.editorCamera.distance >= 0.25f)
+        vm.zoomActiveCamera(100f)
+        assertTrue(vm.uiState.value.editorCamera.distance <= 180f)
+        vm.resetViewToNormal()
+        assertEquals(7.2f, vm.uiState.value.editorCamera.distance, 1e-4f)
+    }
 }

@@ -272,12 +272,26 @@ class StudioViewModel : ViewModel() {
         }
     }
 
+    fun toggleHandTool() {
+        _uiState.update { s ->
+            s.copy(handToolEnabled = !s.handToolEnabled)
+        }
+    }
+
+    fun setHandToolEnabled(enabled: Boolean) {
+        _uiState.update { s ->
+            s.copy(handToolEnabled = enabled)
+        }
+    }
+
     fun zoomActiveCamera(scaleFactor: Float) {
         if (!scaleFactor.isFinite() || scaleFactor <= 0f) return
-        val safeFactor = scaleFactor.coerceIn(0.5f, 2.0f)
+        val safeFactor = scaleFactor.coerceIn(0.25f, 4.0f)
         _uiState.update { s ->
             val rig = if (s.cameraControlTarget == CameraControlTarget.SCENE_CAMERA) s.sceneCamera else s.editorCamera
-            val next = rig.copy(distance = (rig.distance * safeFactor).coerceIn(0.35f, 120f))
+            val currentDist = if (rig.distance.isFinite() && rig.distance > 0.05f) rig.distance else 7.2f
+            val nextDist = (currentDist * safeFactor).coerceIn(0.25f, 180f)
+            val next = rig.copy(distance = nextDist)
             if (s.cameraControlTarget == CameraControlTarget.SCENE_CAMERA) {
                 s.copy(sceneCamera = next)
             } else {

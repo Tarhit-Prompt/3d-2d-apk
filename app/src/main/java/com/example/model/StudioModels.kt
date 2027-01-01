@@ -107,7 +107,7 @@ enum class TransformTool {
 }
 
 enum class ActiveSheet {
-    NONE, CAMERA, LIGHT, ENVIRONMENT, ADD_ASSET, CAMERA_PREVIEW, SETTINGS
+    NONE, CAMERA, LIGHT, ENVIRONMENT, ADD_ASSET, CAMERA_PREVIEW, SETTINGS, SHADOW_3D
 }
 
 enum class CameraSheetTab {
@@ -269,6 +269,7 @@ data class StudioUiState(
     val menuPanelOpen: Boolean = false,
     val gestureGuideOpen: Boolean = false,
     val creditsDialogOpen: Boolean = false,
+    val handToolEnabled: Boolean = false,
     val workspaceFullscreen: Boolean = false,
     val cameraPreviewFullscreen: Boolean = false,
     val previewOverlayTab: CameraSheetTab? = null,

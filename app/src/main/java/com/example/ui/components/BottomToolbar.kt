@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,8 +15,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -27,12 +36,13 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ActiveSheet
 import com.example.model.StudioUiState
 import com.example.model.TransformTool
-import com.example.ui.theme.BtnBorder
+import com.example.ui.theme.DividerColor
 import com.example.ui.theme.GlowWhite
 import com.example.ui.theme.IconActive
 import com.example.ui.theme.IconDefault
@@ -42,7 +52,15 @@ import com.example.ui.theme.TextTitle
 import com.example.ui.theme.ToolActiveBg
 import com.example.ui.theme.ToolbarBg
 import com.example.ui.theme.ToolbarBorder
+import com.example.ui.theme.TzAccentBlue
+import com.example.ui.theme.TzAccentPrimary
+import com.example.ui.theme.TzActivePillStroke
 
+/**
+ * Horizontally scrollable, section-organized bottom toolbar:
+ * Transform (Move | Rotate | Scale) | FX & Scene (3D Shadow | Light | World) | Camera & Tools (Camera | Add | Settings)
+ * Layers button sits in TZ Photo Editor's exact top-right position.
+ */
 @Composable
 fun BottomToolbar(
     state: StudioUiState,
@@ -54,21 +72,25 @@ fun BottomToolbar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
             .background(ToolbarBg)
             .border(
                 width = 1.dp,
                 color = ToolbarBorder,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
             )
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .padding(vertical = 8.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Section 1: Transform
             ToolbarItemButton(
                 testTag = "tool_move",
                 label = "Move",
@@ -90,12 +112,22 @@ fun BottomToolbar(
                 onClick = { onToggleTool(TransformTool.SCALE) }
             ) { tint -> ScaleToolIcon(color = tint, size = 21.dp) }
 
+            ToolbarSectionDivider()
+
+            // Section 2: Effects, Light & World
             ToolbarItemButton(
-                testTag = "tool_camera",
-                label = "Camera",
-                isActive = state.activeSheet == ActiveSheet.CAMERA,
-                onClick = { onOpenSheet(ActiveSheet.CAMERA) }
-            ) { tint -> CameraOrbitIcon(color = tint, size = 21.dp) }
+                testTag = "tool_3d_shadow",
+                label = "3D Shadow",
+                isActive = state.activeSheet == ActiveSheet.SHADOW_3D,
+                onClick = { onOpenSheet(ActiveSheet.SHADOW_3D) }
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Rounded.Contrast,
+                    contentDescription = "3D Shadow",
+                    tint = tint,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
 
             ToolbarItemButton(
                 testTag = "tool_light",
@@ -111,14 +143,55 @@ fun BottomToolbar(
                 onClick = { onOpenSheet(ActiveSheet.ENVIRONMENT) }
             ) { tint -> EnvironmentGlobeIcon(color = tint, size = 21.dp) }
 
+            ToolbarSectionDivider()
+
+            // Section 3: Camera, Add & Settings
             ToolbarItemButton(
-                testTag = "tool_layers",
-                label = "Layers",
-                isActive = state.layersPanelOpen,
-                onClick = onToggleLayers
-            ) { tint -> LayersStackIcon(color = tint, size = 21.dp) }
+                testTag = "tool_camera",
+                label = "Camera",
+                isActive = state.activeSheet == ActiveSheet.CAMERA,
+                onClick = { onOpenSheet(ActiveSheet.CAMERA) }
+            ) { tint -> CameraOrbitIcon(color = tint, size = 21.dp) }
+
+            ToolbarItemButton(
+                testTag = "tool_add_asset",
+                label = "Add",
+                isActive = state.activeSheet == ActiveSheet.ADD_ASSET,
+                onClick = { onOpenSheet(ActiveSheet.ADD_ASSET) }
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Outlined.AddBox,
+                    contentDescription = "Add Asset",
+                    tint = tint,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+
+            ToolbarItemButton(
+                testTag = "tool_settings",
+                label = "Settings",
+                isActive = state.activeSheet == ActiveSheet.SETTINGS,
+                onClick = { onOpenSheet(ActiveSheet.SETTINGS) }
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = "Settings",
+                    tint = tint,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ToolbarSectionDivider() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(34.dp)
+            .background(DividerColor.copy(alpha = 0.8f))
+    )
 }
 
 @Composable
@@ -129,9 +202,10 @@ private fun ToolbarItemButton(
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit
 ) {
-    val tint = if (isActive) IconActive else IconDefault
+    val tint = if (isActive) TzAccentBlue else IconDefault
     Column(
         modifier = Modifier
+            .width(62.dp)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
@@ -145,26 +219,29 @@ private fun ToolbarItemButton(
                 .then(
                     if (isActive) {
                         Modifier
-                            .shadow(10.dp, RoundedCornerShape(11.dp), ambientColor = ShadowDark, spotColor = Color.White.copy(alpha = 0.25f))
+                            .shadow(8.dp, RoundedCornerShape(11.dp), ambientColor = ShadowDark, spotColor = TzAccentPrimary.copy(alpha = 0.35f))
                             .background(ToolActiveBg, RoundedCornerShape(11.dp))
                             .background(
                                 Brush.radialGradient(listOf(GlowWhite, Color.Transparent)),
                                 RoundedCornerShape(11.dp)
                             )
-                            .border(1.dp, BtnBorder, RoundedCornerShape(11.dp))
+                            .border(1.dp, TzActivePillStroke, RoundedCornerShape(11.dp))
                     } else {
                         Modifier.background(Color.Transparent, RoundedCornerShape(11.dp))
                     }
                 ),
             contentAlignment = Alignment.Center
         ) {
-            icon(tint)
+            icon(if (isActive) IconActive else tint)
         }
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-            color = if (isActive) TextTitle else TextMuted,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.5.sp,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = if (isActive) TzAccentBlue else TextMuted,
             maxLines = 1
         )
     }

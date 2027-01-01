@@ -105,6 +105,16 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
     private val tempShadowMat = FloatArray(16)
     private val tempShadowProj = FloatArray(16)
     private val tempShadowColor = FloatArray(4)
+    private val bboxVerts = FloatArray(24 * 3) // 12 edges * 2 verts * xyz
+    private val bboxColor = floatArrayOf(0.306f, 0.549f, 1.0f, 0.92f) // TZ accent blue #4E8CFF
+    private val bboxBuffer: java.nio.FloatBuffer = java.nio.ByteBuffer
+        .allocateDirect(24 * 3 * 4)
+        .order(java.nio.ByteOrder.nativeOrder())
+        .asFloatBuffer()
+    private var bboxVbo = 0
+    private val tempBboxCorners = FloatArray(8 * 3)
+    private val tempBboxCornerIn = FloatArray(4)
+    private val tempBboxCornerOut = FloatArray(4)
     private var shadowLightMvpLoc = -1
     private var litProgram = 0
     private var litUniforms: LitUniforms? = null
@@ -659,6 +669,13 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
             } else {
                 state.activeTool
             }
+            // TZ-style crisp blue wireframe selection Bounding Box around selected 2D/3D objects
+            for (i in 0 until state.objects.size) {
+                val obj = state.objects[i]
+                if (obj.id in state.selectedIds && state.isEffectivelyVisible(obj)) {
+                    drawSelectionBoundingBox(obj, cam)
+                }
+            }
             if (gizmoCenter != null && effectiveTool != TransformTool.NONE) {
                 drawTransformGizmo(gizmoCenter, cam, effectiveTool, activeGizmoHandle)
             }
@@ -796,6 +813,75 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
         GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
         GLES30.glDepthMask(true)
+        GLES30.glDisable(GLES30.GL_BLEND)
+    }
+
+    private fun drawSelectionBoundingBox(obj: SceneObject, cam: ComputedCamera) {
+        if (gizmoProgram == 0) return
+        if (bboxVbo == 0) {
+            val ids = IntArray(1)
+            GLES30.glGenBuffers(1, ids, 0)
+            bboxVbo = ids[0]
+        }
+        buildModelMatrix(obj, cam, tempModel)
+        val min = obj.localBoundsMin
+        val max = obj.localBoundsMax
+        val pad = 0.03f
+        val xs = floatArrayOf(min.x - pad, max.x + pad)
+        val ys = floatArrayOf(min.y - pad, max.y + pad)
+        val zs = floatArrayOf(min.z - pad, max.z + pad)
+
+        var ci = 0
+        for (zi in 0..1) {
+            for (yi in 0..1) {
+                for (xi in 0..1) {
+                    tempBboxCornerIn[0] = xs[xi]
+                    tempBboxCornerIn[1] = ys[yi]
+                    tempBboxCornerIn[2] = zs[zi]
+                    tempBboxCornerIn[3] = 1f
+                    Matrix.multiplyMV(tempBboxCornerOut, 0, tempModel, 0, tempBboxCornerIn, 0)
+                    tempBboxCorners[ci * 3] = tempBboxCornerOut[0]
+                    tempBboxCorners[ci * 3 + 1] = tempBboxCornerOut[1]
+                    tempBboxCorners[ci * 3 + 2] = tempBboxCornerOut[2]
+                    ci++
+                }
+            }
+        }
+
+        // 12 wireframe cube edges (TZ accent blue #4E8CFF)
+        val edges = intArrayOf(
+            0,1, 2,3, 4,5, 6,7,
+            0,2, 1,3, 4,6, 5,7,
+            0,4, 1,5, 2,6, 3,7
+        )
+        var vi = 0
+        for (e in 0 until edges.size) {
+            val idx = edges[e] * 3
+            bboxVerts[vi++] = tempBboxCorners[idx]
+            bboxVerts[vi++] = tempBboxCorners[idx + 1]
+            bboxVerts[vi++] = tempBboxCorners[idx + 2]
+        }
+        bboxBuffer.clear()
+        bboxBuffer.put(bboxVerts)
+        bboxBuffer.position(0)
+
+        GLES30.glUseProgram(gizmoProgram)
+        GLES30.glUniformMatrix4fv(gizmoMvpLoc, 1, false, cam.viewProjMatrix, 0)
+        GLES30.glUniform4fv(gizmoColorLoc, 1, bboxColor, 0)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glLineWidth(3.0f)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, bboxVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, bboxVerts.size * 4, bboxBuffer, GLES30.GL_DYNAMIC_DRAW)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 3 * 4, 0)
+        GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
+
+        GLES30.glDisableVertexAttribArray(0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        GLES30.glLineWidth(1.0f)
         GLES30.glDisable(GLES30.GL_BLEND)
     }
 

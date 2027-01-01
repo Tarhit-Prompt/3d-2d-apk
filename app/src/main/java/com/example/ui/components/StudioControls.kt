@@ -1,8 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,16 +24,23 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -63,9 +73,141 @@ private fun computeSmartStep(range: ClosedFloatingPointRange<Float>): Float {
 }
 
 /**
- * Exact TZ Photo Editor slider design:
+ * Custom classic SeekBar matching TZ Photo Editor screenshot 1:1:
+ * - Thin continuous rounded track (active blue #2F6BFF, inactive #37363B) with NO gap around thumb
+ * - Solid round blue circle thumb (16dp idle, 19dp + soft blue halo while dragging)
+ * - Supports both tap-to-jump and smooth horizontal drag
+ */
+@Composable
+fun TzSeekBar(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onValueChangeFinished: () -> Unit = {}
+) {
+    val minVal = valueRange.start
+    val maxVal = valueRange.endInclusive
+    val span = (maxVal - minVal).coerceAtLeast(1e-6f)
+    val clamped = value.coerceIn(minVal, maxVal)
+    val fraction = ((clamped - minVal) / span).coerceIn(0f, 1f)
+
+    var widthPx by remember { mutableFloatStateOf(1f) }
+    var isDragging by remember { mutableStateOf(false) }
+
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnFinished by rememberUpdatedState(onValueChangeFinished)
+    val currentEnabled by rememberUpdatedState(enabled)
+
+    fun updateFromX(x: Float) {
+        val thumbPad = 24f // keeps thumb cleanly inside track edges on all densities
+        val usable = (widthPx - thumbPad * 2f).coerceAtLeast(1f)
+        val f = ((x - thumbPad) / usable).coerceIn(0f, 1f)
+        currentOnValueChange(minVal + f * span)
+    }
+
+    val activeColor = if (enabled) TzAccentPrimary else DividerColor
+    val inactiveColor = if (enabled) DividerColor else DividerColor.copy(alpha = 0.55f)
+    val thumbColor = if (enabled) TzAccentPrimary else TextMuted.copy(alpha = 0.5f)
+    val haloColor = TzAccentPrimary.copy(alpha = 0.24f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(minVal, maxVal) {
+                detectTapGestures { offset ->
+                    if (!currentEnabled) return@detectTapGestures
+                    updateFromX(offset.x)
+                    currentOnFinished()
+                }
+            }
+            .pointerInput(minVal, maxVal) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        if (!currentEnabled) return@detectHorizontalDragGestures
+                        isDragging = true
+                        updateFromX(offset.x)
+                    },
+                    onDragEnd = {
+                        if (isDragging) {
+                            isDragging = false
+                            currentOnFinished()
+                        }
+                    },
+                    onDragCancel = {
+                        if (isDragging) {
+                            isDragging = false
+                            currentOnFinished()
+                        }
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        if (!currentEnabled) return@detectHorizontalDragGestures
+                        change.consume()
+                        updateFromX(change.position.x)
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+        ) {
+            val centerY = size.height / 2f
+            val padPx = 8.dp.toPx()
+            val trackStartX = padPx
+            val trackEndX = (size.width - padPx).coerceAtLeast(trackStartX + 1f)
+            val thumbX = trackStartX + (trackEndX - trackStartX) * fraction
+            val trackStroke = 3.2.dp.toPx()
+            val thumbRadius = (if (isDragging) 9.5.dp else 8.dp).toPx()
+
+            // Continuous inactive track (NO gap around thumb)
+            drawLine(
+                color = inactiveColor,
+                start = Offset(trackStartX, centerY),
+                end = Offset(trackEndX, centerY),
+                strokeWidth = trackStroke,
+                cap = StrokeCap.Round
+            )
+
+            // Active blue track from left edge to thumb center
+            if (thumbX > trackStartX) {
+                drawLine(
+                    color = activeColor,
+                    start = Offset(trackStartX, centerY),
+                    end = Offset(thumbX, centerY),
+                    strokeWidth = trackStroke,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Soft halo while actively dragging
+            if (isDragging && enabled) {
+                drawCircle(
+                    color = haloColor,
+                    radius = 15.dp.toPx(),
+                    center = Offset(thumbX, centerY)
+                )
+            }
+
+            // Exact solid round blue circle thumb (matches TZ Photo Editor screenshot)
+            drawCircle(
+                color = thumbColor,
+                radius = thumbRadius,
+                center = Offset(thumbX, centerY)
+            )
+        }
+    }
+}
+
+/**
+ * Exact TZ Photo Editor slider row:
  * - Header line: "Label : <bold accentBlue value>"
- * - Control row: 32dp circular '-' button + Material Slider (#2F6BFF thumb/track) + 32dp circular '+' button
+ * - Control row: 34dp circular '-' button + custom round-thumb TzSeekBar + 34dp circular '+' button
  */
 @Composable
 fun StudioSliderRow(
@@ -110,7 +252,7 @@ fun StudioSliderRow(
             maxLines = 1
         )
 
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -125,29 +267,17 @@ fun StudioSliderRow(
                 }
             )
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-            Slider(
+            TzSeekBar(
                 value = clampedValue,
-                onValueChange = {
-                    if (enabled) onValueChange(it.coerceIn(valueRange.start, valueRange.endInclusive))
-                },
-                enabled = enabled,
                 valueRange = valueRange,
-                colors = SliderDefaults.colors(
-                    thumbColor = TzAccentPrimary,
-                    activeTrackColor = TzAccentPrimary,
-                    inactiveTrackColor = DividerColor,
-                    disabledThumbColor = TextMuted.copy(alpha = 0.45f),
-                    disabledActiveTrackColor = DividerColor,
-                    disabledInactiveTrackColor = DividerColor.copy(alpha = 0.6f)
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp)
+                onValueChange = onValueChange,
+                enabled = enabled,
+                modifier = Modifier.weight(1f)
             )
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             TzCircleStepButton(
                 isIncrement = true,
@@ -162,14 +292,15 @@ fun StudioSliderRow(
 }
 
 @Composable
-private fun TzCircleStepButton(
+fun TzCircleStepButton(
     isIncrement: Boolean,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
-            .size(32.dp)
+        modifier = modifier
+            .size(34.dp)
             .clip(CircleShape)
             .background(if (enabled) BtnFillEnd else BtnFillEnd.copy(alpha = 0.55f))
             .border(

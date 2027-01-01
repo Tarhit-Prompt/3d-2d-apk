@@ -191,9 +191,9 @@ fun EnvironmentSheetContent(
                     modifier = Modifier
                         .size(40.dp)
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(BtnFillStart)
-                        .border(1.dp, BtnBorder, RoundedCornerShape(10.dp))
+                        .border(1.dp, BtnBorder, androidx.compose.foundation.shape.CircleShape)
                         .testTag("btn_fog_decrease")
                 ) {
                     Icon(
@@ -204,18 +204,12 @@ fun EnvironmentSheetContent(
                     )
                 }
 
-                Slider(
+                TzSeekBar(
                     value = fogDensity.coerceIn(0f, 1f),
                     onValueChange = onSetFogDensity,
                     valueRange = 0f..1f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = IconActive,
-                        activeTrackColor = IconDefault,
-                        inactiveTrackColor = BtnFillStart
-                    ),
                     modifier = Modifier
                         .weight(1f)
-                        .height(34.dp)
                         .testTag("slider_fog_density")
                 )
 
@@ -224,9 +218,9 @@ fun EnvironmentSheetContent(
                     modifier = Modifier
                         .size(40.dp)
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(BtnFillStart)
-                        .border(1.dp, BtnBorder, RoundedCornerShape(10.dp))
+                        .border(1.dp, BtnBorder, androidx.compose.foundation.shape.CircleShape)
                         .testTag("btn_fog_increase")
                 ) {
                     Icon(

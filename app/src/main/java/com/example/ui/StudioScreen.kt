@@ -34,6 +34,11 @@ import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -102,6 +107,8 @@ import com.example.ui.theme.ShadowDark
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextTitle
 import com.example.ui.theme.ToolActiveBg
+import com.example.ui.theme.TzAccentBlue
+import com.example.ui.theme.TzAccentPrimary
 import com.example.viewmodel.StudioViewModel
 
 @Composable
@@ -290,84 +297,142 @@ fun StudioScreen(viewModel: StudioViewModel) {
                         state.editorCamera
                     }
 
-                    // Top-Left: Isolated telemetry HUD so 2Hz FPS updates never recompose the viewport or toolbar
-                    ViewportTelemetryHud(
-                        viewModel = viewModel,
-                        cameraRig = activeHudCam,
-                        envLabel = envLabel,
-                        objectCount = state.objects.size,
-                        aspectLabel = state.selectedAspectRatio.label,
-                        onTapAxisGizmo = { viewModel.applyCameraAnglePreset(CameraAnglePreset.ISOMETRIC) },
+                    // Top-Left: TZ Photo Editor Zoom Pill (⊖  100%  ⊕) + Fit button right beside it
+                    val defaultZoomDist = if (state.cameraControlTarget == CameraControlTarget.SCENE_CAMERA) 6.0f else 7.2f
+                    val safeCurDist = activeHudCam.distance.coerceIn(0.25f, 180f)
+                    val zoomPercent = ((defaultZoomDist / safeCurDist) * 100f).toInt().coerceIn(4, 2880)
+
+                    Column(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .then(if (state.workspaceFullscreen) Modifier.statusBarsPadding() else Modifier)
-                            .padding(start = 14.dp, top = 12.dp)
-                    )
+                            .padding(start = 12.dp, top = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .shadow(10.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(FabFill)
+                                    .border(1.dp, DividerColor, RoundedCornerShape(12.dp))
+                                    .testTag("tz_zoom_pill"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clickable { viewModel.zoomActiveCamera(1.25f) }
+                                        .testTag("btn_zoom_out"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ZoomOut,
+                                        contentDescription = "Zoom Out",
+                                        tint = IconActive,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "$zoomPercent%",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = TextTitle,
+                                    modifier = Modifier
+                                        .clickable { viewModel.resetViewToNormal() }
+                                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                                        .testTag("btn_zoom_reset")
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clickable { viewModel.zoomActiveCamera(0.8f) }
+                                        .testTag("btn_zoom_in"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ZoomIn,
+                                        contentDescription = "Zoom In",
+                                        tint = IconActive,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
 
-                    // Top-Right: Transform Undo/Redo Pill + Fullscreen Workspace Toggle Button
+                            // Fit / Frame Subject button right next to Zoom Pill (smooth, zero flicker)
+                            Box(
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .shadow(10.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(FabFill)
+                                    .border(1.dp, DividerColor, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        if (state.selectedIds.isNotEmpty()) {
+                                            viewModel.focusActiveCameraOnSubject()
+                                        } else {
+                                            viewModel.resetViewToNormal()
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp)
+                                    .testTag("btn_fit_view"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FitScreen,
+                                        contentDescription = "Fit Subject",
+                                        tint = IconActive,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Fit",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = TextTitle
+                                    )
+                                }
+                            }
+                        }
+
+                        // Compact telemetry HUD tucked cleanly below the Zoom Pill
+                        ViewportTelemetryHud(
+                            viewModel = viewModel,
+                            cameraRig = activeHudCam,
+                            envLabel = envLabel,
+                            objectCount = state.objects.size,
+                            aspectLabel = state.selectedAspectRatio.label,
+                            onTapAxisGizmo = { viewModel.applyCameraAnglePreset(CameraAnglePreset.ISOMETRIC) }
+                        )
+                    }
+
+                    // Top-Right: Fullscreen Toggle + TZ Photo Editor Blue Layers Button (#2F6BFF)
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .then(if (state.workspaceFullscreen) Modifier.statusBarsPadding() else Modifier)
-                            .padding(end = 14.dp, top = 12.dp),
+                            .padding(end = 12.dp, top = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .height(44.dp)
-                                .shadow(10.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Brush.verticalGradient(listOf(BtnFillStart, BtnFillEnd)))
-                                .border(1.dp, BtnBorder, RoundedCornerShape(12.dp)),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .clickable(enabled = state.canUndoTransform) { viewModel.undoTransform() }
-                                    .testTag("btn_undo_transform"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Undo,
-                                    contentDescription = state.undoTransformLabel?.let { "Undo $it" } ?: "Undo Transform",
-                                    tint = if (state.canUndoTransform) IconActive else TextMuted.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(22.dp)
-                                    .background(DividerColor)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .clickable(enabled = state.canRedoTransform) { viewModel.redoTransform() }
-                                    .testTag("btn_redo_transform"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Redo,
-                                    contentDescription = state.redoTransformLabel?.let { "Redo $it" } ?: "Redo Transform",
-                                    tint = if (state.canRedoTransform) IconActive else TextMuted.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .minimumInteractiveComponentSize()
+                                .size(40.dp)
                                 .shadow(10.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Brush.verticalGradient(listOf(BtnFillStart, BtnFillEnd)))
-                                .border(1.dp, BtnBorder, RoundedCornerShape(12.dp))
+                                .background(FabFill)
+                                .border(1.dp, DividerColor, RoundedCornerShape(12.dp))
                                 .clickable { viewModel.toggleWorkspaceFullscreen() }
                                 .testTag("btn_workspace_fullscreen"),
                             contentAlignment = Alignment.Center
@@ -377,39 +442,124 @@ fun StudioScreen(viewModel: StudioViewModel) {
                                     imageVector = Icons.Rounded.FullscreenExit,
                                     contentDescription = "Exit Fullscreen Workspace",
                                     tint = IconActive,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             } else {
-                                ExpandFullscreenIcon(color = IconDefault, size = 20.dp)
+                                ExpandFullscreenIcon(color = IconDefault, size = 18.dp)
                             }
+                        }
+
+                        // Exact TZ Photo Editor Blue Layers Button (top-right corner)
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .shadow(12.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = TzAccentPrimary.copy(alpha = 0.45f))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (state.layersPanelOpen) TzAccentBlue else TzAccentPrimary)
+                                .clickable { viewModel.toggleLayersPanel() }
+                                .testTag("tool_layers"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Layers,
+                                contentDescription = "Toggle Layers Panel",
+                                tint = IconActive,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
 
-                    // Bottom-Left: Floating Camera Preview Button
-                    Box(
+                    // Bottom-Left: Hand Tool directly ABOVE Undo/Redo Pill (exact TZ Photo Editor layout)
+                    Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .then(
                                 if (state.workspaceFullscreen) Modifier.windowInsetsPadding(WindowInsets.navigationBars)
                                 else Modifier
                             )
-                            .padding(start = 14.dp, bottom = 14.dp)
-                            .size(50.dp)
-                            .minimumInteractiveComponentSize()
-                            .shadow(10.dp, CircleShape, ambientColor = ShadowDark, spotColor = ShadowDark)
-                            .clip(CircleShape)
-                            .background(FabFill)
-                            .border(1.dp, FabRing, CircleShape)
-                            .clickable { viewModel.openCameraPreviewPopup() }
-                            .testTag("fab_camera_preview"),
-                        contentAlignment = Alignment.Center
+                            .padding(start = 12.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.Start
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.PhotoCamera,
-                            contentDescription = "Open Camera Preview",
-                            tint = IconDefault,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        // Hand Tool button (drag to pan, double-tap resets view to 100%)
+                        Row(
+                            modifier = Modifier
+                                .height(40.dp)
+                                .shadow(10.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (state.handToolEnabled) TzAccentPrimary else FabFill)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (state.handToolEnabled) TzAccentBlue else DividerColor,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable { viewModel.toggleHandTool() }
+                                .padding(horizontal = 10.dp)
+                                .testTag("btn_hand_tool"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PanTool,
+                                contentDescription = "Hand Tool (drag to pan, double-tap to reset)",
+                                tint = if (state.handToolEnabled) IconActive else IconDefault,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Hand",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = if (state.handToolEnabled) IconActive else IconDefault
+                            )
+                        }
+
+                        // Undo / Redo Pill (moved to bottom-left matching TZ Photo Editor)
+                        Row(
+                            modifier = Modifier
+                                .height(42.dp)
+                                .shadow(10.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(FabFill)
+                                .border(1.dp, DividerColor, RoundedCornerShape(12.dp)),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clickable(enabled = state.canUndoTransform) { viewModel.undoTransform() }
+                                    .testTag("btn_undo_transform"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                    contentDescription = state.undoTransformLabel?.let { "Undo $it" } ?: "Undo Transform",
+                                    tint = if (state.canUndoTransform) IconActive else TextMuted.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(20.dp)
+                                    .background(DividerColor)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clickable(enabled = state.canRedoTransform) { viewModel.redoTransform() }
+                                    .testTag("btn_redo_transform"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Redo,
+                                    contentDescription = state.redoTransformLabel?.let { "Redo $it" } ?: "Redo Transform",
+                                    tint = if (state.canRedoTransform) IconActive else TextMuted.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
                     }
 
                     // Bottom-Center: Floating Gizmo Snap & Grid Alignment Pill
@@ -542,31 +692,54 @@ fun StudioScreen(viewModel: StudioViewModel) {
                         }
                     }
 
-                    // Bottom-Right: Floating '+' Add / Import Button
-                    Box(
+                    // Bottom-Right: Camera Preview Button directly ABOVE '+' Add FAB
+                    Column(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .then(
                                 if (state.workspaceFullscreen) Modifier.windowInsetsPadding(WindowInsets.navigationBars)
                                 else Modifier
                             )
-                            .padding(end = 14.dp, bottom = 14.dp)
-                            .size(50.dp)
-                            .minimumInteractiveComponentSize()
-                            .shadow(10.dp, CircleShape, ambientColor = ShadowDark, spotColor = ShadowDark)
-                            .clip(CircleShape)
-                            .background(FabFill)
-                            .border(1.dp, FabRing, CircleShape)
-                            .clickable { viewModel.openBottomSheet(ActiveSheet.ADD_ASSET) }
-                            .testTag("fab_add_asset"),
-                        contentAlignment = Alignment.Center
+                            .padding(end = 12.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.End
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Add 3D Object or Import 2D/3D Asset",
-                            tint = IconDefault,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .shadow(10.dp, CircleShape, ambientColor = ShadowDark, spotColor = ShadowDark)
+                                .clip(CircleShape)
+                                .background(FabFill)
+                                .border(1.dp, DividerColor, CircleShape)
+                                .clickable { viewModel.openCameraPreviewPopup() }
+                                .testTag("fab_camera_preview"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PhotoCamera,
+                                contentDescription = "Open Camera Preview",
+                                tint = IconActive,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .shadow(10.dp, CircleShape, ambientColor = ShadowDark, spotColor = TzAccentPrimary.copy(alpha = 0.4f))
+                                .clip(CircleShape)
+                                .background(TzAccentPrimary)
+                                .clickable { viewModel.openBottomSheet(ActiveSheet.ADD_ASSET) }
+                                .testTag("fab_add_asset"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Add 3D Object or Import 2D/3D Asset",
+                                tint = IconActive,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                     }
                 }
 
@@ -635,6 +808,7 @@ fun StudioScreen(viewModel: StudioViewModel) {
             ActiveSheet.ADD_ASSET -> "Add Object or Import Asset"
             ActiveSheet.CAMERA_PREVIEW -> "Camera Preview"
             ActiveSheet.SETTINGS -> "Render & Studio Settings"
+            ActiveSheet.SHADOW_3D -> "3D Shadow"
             ActiveSheet.NONE -> ""
         }
 
@@ -706,6 +880,12 @@ fun StudioScreen(viewModel: StudioViewModel) {
                 ActiveSheet.SETTINGS -> SettingsSheetContent(
                     settings = state.renderSettings,
                     onUpdate = { viewModel.updateRenderSettings(it) }
+                )
+
+                ActiveSheet.SHADOW_3D -> ThreeDShadowSheetContent(
+                    selectedObject = state.objects.firstOrNull { it.id in state.selectedIds },
+                    onUpdateShadow = { fn -> viewModel.updateSelectedThreeDShadow(fn) },
+                    onResetShadow = { viewModel.resetSelectedThreeDShadow() }
                 )
 
                 ActiveSheet.NONE -> Unit
