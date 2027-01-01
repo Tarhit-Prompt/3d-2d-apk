@@ -91,6 +91,7 @@ import com.example.ui.components.LightSheetContent
 import com.example.ui.components.MenuSidePanel
 import com.example.ui.components.SettingsSheetContent
 import com.example.ui.components.SwipeableBottomSheet
+import com.example.ui.components.ThreeDShadowSheetContent
 import com.example.ui.components.TopHeaderBar
 import com.example.ui.components.ViewportTopLeftOverlay
 import com.example.ui.theme.BgHeader
