@@ -90,16 +90,11 @@ fun SwipeableBottomSheet(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Lightweight scrim fade only (never fade the opaque sheet card over GL TextureView)
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 140, easing = FastOutLinearInEasing))
-        ) {
+        // Transparent outside-tap dismiss area (NO darkened backdrop so 3D viewport stays crisp & clear)
+        if (visible) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -245,7 +240,7 @@ fun SwipeableBottomSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 460.dp)
+                        .heightIn(min = 250.dp, max = 380.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 16.dp),

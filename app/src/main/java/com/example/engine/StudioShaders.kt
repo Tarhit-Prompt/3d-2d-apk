@@ -709,31 +709,73 @@ void main() {
 layout(location = 0) in vec3 aPosition;
 layout(location = 2) in vec2 aTexCoord;
 uniform mat4 uMVP;
+uniform vec2 uUvScale;
+uniform vec2 uUvOffset;
 out vec2 vTexCoord;
 void main() {
-    vTexCoord = aTexCoord;
+    vTexCoord = aTexCoord * uUvScale + uUvOffset;
     gl_Position = uMVP * vec4(aPosition, 1.0);
 }
 """
 
     const val THREE_D_SHADOW_FRAGMENT = """#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 vTexCoord;
 uniform vec4 uShadowColor;
 uniform int uUseTexture;
 uniform sampler2D uTexture;
 uniform float uHardness;
+uniform float uBlur;
 out vec4 fragColor;
+
+float sampleAlphaSafe(vec2 uv) {
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+    return texture(uTexture, uv).a;
+}
+
 void main() {
-    float mask = 1.0;
+    float mask = 0.0;
     if (uUseTexture == 1) {
-        float a = texture(uTexture, vTexCoord).a;
-        if (a < 0.02) discard;
-        float edge = smoothstep(0.02, mix(0.65, 0.08, uHardness), a);
-        mask = edge;
+        // Real single-pass GPU 21-tap Vogel-disk Gaussian soft shadow blur (zero ghost copies, zero banding)
+        float radius = mix(0.002, 0.085, clamp(uBlur, 0.0, 1.0)) * mix(1.15, 0.25, clamp(uHardness, 0.0, 1.0));
+        if (radius <= 0.004) {
+            float a = sampleAlphaSafe(vTexCoord);
+            mask = smoothstep(0.02, mix(0.55, 0.12, uHardness), a);
+        } else {
+            float sum = 0.0;
+            float wSum = 0.0;
+            // Center sample
+            float cA = sampleAlphaSafe(vTexCoord);
+            sum += cA * 1.4;
+            wSum += 1.4;
+            const float GOLDEN_ANGLE = 2.39996323;
+            for (int i = 1; i <= 20; i++) {
+                float fi = float(i) / 20.0;
+                float r = sqrt(fi) * radius;
+                float theta = float(i) * GOLDEN_ANGLE;
+                vec2 offset = vec2(cos(theta), sin(theta)) * r;
+                float w = exp(-fi * 2.1);
+                sum += sampleAlphaSafe(vTexCoord + offset) * w;
+                wSum += w;
+            }
+            float blurred = sum / wSum;
+            float lo = mix(0.015, 0.18, clamp(uHardness, 0.0, 1.0));
+            float hi = mix(0.75, 0.34, clamp(uHardness, 0.0, 1.0));
+            mask = smoothstep(lo, hi, blurred);
+        }
+    } else {
+        // Smooth radial Gaussian ground shadow for 3D meshes (zero self-stacking triangle artifacts)
+        vec2 centered = (vTexCoord - vec2(0.5, 0.5)) * 2.0;
+        float dist = length(centered);
+        float softness = mix(0.95, 0.22, clamp(uHardness, 0.0, 1.0));
+        float blurBoost = mix(0.72, 1.0, clamp(uBlur, 0.0, 1.0));
+        float outer = clamp(softness * blurBoost + 0.12, 0.25, 1.0);
+        float inner = clamp(mix(0.05, 0.58, clamp(uHardness, 0.0, 1.0)) * (1.0 - uBlur * 0.45), 0.0, outer - 0.08);
+        float falloff = 1.0 - smoothstep(inner, outer, dist);
+        mask = pow(clamp(falloff, 0.0, 1.0), mix(1.45, 0.9, clamp(uHardness, 0.0, 1.0)));
     }
     float outAlpha = uShadowColor.a * mask;
-    if (outAlpha < 0.004) discard;
+    if (outAlpha < 0.003) discard;
     fragColor = vec4(uShadowColor.rgb, outAlpha);
 }
 """

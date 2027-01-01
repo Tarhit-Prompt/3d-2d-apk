@@ -317,7 +317,6 @@ class StudioViewModel : ViewModel() {
                 s.copy(editorCamera = CameraRigState())
             }
         }
-        showStatus("View reset to normal")
     }
 
     fun handleViewportTap(ray: Ray?) {
@@ -1367,7 +1366,6 @@ class StudioViewModel : ViewModel() {
             targetObj != null -> targetObj.name
             else -> "scene center"
         }
-        showStatus("Auto-focused on $label")
     }
 
     fun selectMovementPreset(preset: CameraMovementPreset) {

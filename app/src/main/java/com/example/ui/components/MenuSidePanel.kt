@@ -40,12 +40,10 @@ import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -294,38 +292,17 @@ fun MenuSidePanel(
             }
         }
         if (showResetConfirm) {
-            AlertDialog(
-                onDismissRequest = { showResetConfirm = false },
-                containerColor = BgHeader,
-                title = {
-                    Text(
-                        text = "Reset Workspace?",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextTitle
-                    )
-                },
-                text = {
-                    Text(
-                        text = "This will remove your current scene objects and restore the default camera, lighting, and starter cube. Are you sure you want to continue?",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextMuted
-                    )
-                },
-                dismissButton = {
-                    TextButton(onClick = { showResetConfirm = false }) {
-                        Text("Cancel", color = IconDefault)
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showResetConfirm = false
-                            onClose()
-                            onResetWorkspace()
-                        }
-                    ) {
-                        Text("Reset", color = StudioDanger, fontWeight = FontWeight.SemiBold)
-                    }
+            TzWarningDialog(
+                title = "Reset Workspace?",
+                message = "This will remove your current scene objects and restore the default camera, lighting, and starter cube.",
+                confirmLabel = "Reset",
+                dismissLabel = "Cancel",
+                isDestructive = true,
+                onDismiss = { showResetConfirm = false },
+                onConfirm = {
+                    showResetConfirm = false
+                    onClose()
+                    onResetWorkspace()
                 }
             )
         }

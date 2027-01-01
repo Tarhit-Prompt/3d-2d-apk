@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
-import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -92,6 +91,7 @@ import com.example.ui.components.MenuSidePanel
 import com.example.ui.components.SettingsSheetContent
 import com.example.ui.components.SwipeableBottomSheet
 import com.example.ui.components.ThreeDShadowSheetContent
+import com.example.ui.components.TransformSheetContent
 import com.example.ui.components.TopHeaderBar
 import com.example.ui.components.ViewportTopLeftOverlay
 import com.example.ui.theme.BgHeader
@@ -366,45 +366,6 @@ fun StudioScreen(viewModel: StudioViewModel) {
                                 }
                             }
 
-                            // Fit / Frame Subject button right next to Zoom Pill (smooth, zero flicker)
-                            Box(
-                                modifier = Modifier
-                                    .height(40.dp)
-                                    .shadow(10.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(FabFill)
-                                    .border(1.dp, DividerColor, RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        if (state.selectedIds.isNotEmpty()) {
-                                            viewModel.focusActiveCameraOnSubject()
-                                        } else {
-                                            viewModel.resetViewToNormal()
-                                        }
-                                    }
-                                    .padding(horizontal = 10.dp)
-                                    .testTag("btn_fit_view"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FitScreen,
-                                        contentDescription = "Fit Subject",
-                                        tint = IconActive,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Fit",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = TextTitle
-                                    )
-                                }
-                            }
                         }
 
                         // Compact telemetry HUD tucked cleanly below the Zoom Pill
@@ -744,26 +705,39 @@ fun StudioScreen(viewModel: StudioViewModel) {
                     }
                 }
 
-                // Subtle non-blocking status banner
+                // Compact TZ dark-themed bottom toast popup for ALL status messages
                 androidx.compose.animation.AnimatedVisibility(
                     visible = state.statusBanner != null && !state.cameraPreviewFullscreen,
                     enter = fadeIn(),
                     exit = fadeOut(),
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 14.dp)
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 14.dp, start = 16.dp, end = 16.dp)
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(BgHeader.copy(alpha = 0.94f))
-                            .border(1.dp, BtnBorder, RoundedCornerShape(20.dp))
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .shadow(10.dp, RoundedCornerShape(18.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(BgHeader.copy(alpha = 0.96f))
+                            .border(1.dp, DividerColor, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(TzAccentBlue)
+                        )
                         Text(
                             text = state.statusBanner.orEmpty(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextTitle
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = TextTitle,
+                            maxLines = 1
                         )
                     }
                 }
@@ -803,6 +777,9 @@ fun StudioScreen(viewModel: StudioViewModel) {
 
         // Swipe-down-to-dismiss Bottom Sheets
         val sheetTitle = when (state.activeSheet) {
+                        ActiveSheet.MOVE -> "Move Position"
+            ActiveSheet.ROTATE -> "Rotate"
+            ActiveSheet.SCALE -> "Scale & Size"
             ActiveSheet.CAMERA -> "Camera Angle & Movement"
             ActiveSheet.LIGHT -> "Studio Lighting"
             ActiveSheet.ENVIRONMENT -> "World Environment"
@@ -819,6 +796,27 @@ fun StudioScreen(viewModel: StudioViewModel) {
             onDismiss = { viewModel.closeBottomSheet() }
         ) {
             when (state.activeSheet) {
+                ActiveSheet.MOVE -> TransformSheetContent(
+                    tool = TransformTool.MOVE,
+                    selectedObject = state.objects.firstOrNull { it.id in state.selectedIds },
+                    onUpdateTransform = { viewModel.updateSelectedTransform(it) },
+                    onResetTransform = { viewModel.resetSelectedTransform() }
+                )
+
+                ActiveSheet.ROTATE -> TransformSheetContent(
+                    tool = TransformTool.ROTATE,
+                    selectedObject = state.objects.firstOrNull { it.id in state.selectedIds },
+                    onUpdateTransform = { viewModel.updateSelectedTransform(it) },
+                    onResetTransform = { viewModel.resetSelectedTransform() }
+                )
+
+                ActiveSheet.SCALE -> TransformSheetContent(
+                    tool = TransformTool.SCALE,
+                    selectedObject = state.objects.firstOrNull { it.id in state.selectedIds },
+                    onUpdateTransform = { viewModel.updateSelectedTransform(it) },
+                    onResetTransform = { viewModel.resetSelectedTransform() }
+                )
+
                 ActiveSheet.CAMERA -> CameraSheetContent(
                     state = state,
                     onSelectTab = { viewModel.setCameraSheetTab(it) },

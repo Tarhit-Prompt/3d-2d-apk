@@ -15,6 +15,7 @@ import android.view.Choreographer
 import android.view.Display
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.Surface
 import android.view.TextureView
 import com.example.model.CameraControlTarget
@@ -72,6 +73,7 @@ class StudioGLSurfaceView(
     private var downTouchX = 0f
     private var downTouchY = 0f
     private var hasMovedSignificantly = false
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(18f)
     private var lastPinchDist = 0f
     private var lastMidX = 0f
     private var lastMidY = 0f
@@ -268,12 +270,18 @@ class StudioGLSurfaceView(
                     lastMidX = midX
                     lastMidY = midY
                 } else if (!isMultiTouch) {
-                    val dx = event.x - lastTouchX
-                    val dy = event.y - lastTouchY
-                    if (hypot(event.x - downTouchX, event.y - downTouchY) > 10f) {
-                        hasMovedSignificantly = true
+                    if (!hasMovedSignificantly) {
+                        if (hypot(event.x - downTouchX, event.y - downTouchY) > touchSlop) {
+                            hasMovedSignificantly = true
+                            // Re-anchor so crossing touch slop never produces a sudden jump
+                            lastTouchX = event.x
+                            lastTouchY = event.y
+                        }
+                        return true
                     }
 
+                    val dx = event.x - lastTouchX
+                    val dy = event.y - lastTouchY
                     if (activeGizmoHandle != GizmoHandle.NONE) {
                         val cam = lastComputedCam
                         if (cam != null) {

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Contrast
@@ -94,22 +93,31 @@ fun BottomToolbar(
             ToolbarItemButton(
                 testTag = "tool_move",
                 label = "Move",
-                isActive = state.activeTool == TransformTool.MOVE && state.activeSheet == ActiveSheet.NONE,
-                onClick = { onToggleTool(TransformTool.MOVE) }
+                isActive = state.activeTool == TransformTool.MOVE || state.activeSheet == ActiveSheet.MOVE,
+                onClick = {
+                    if (state.activeTool != TransformTool.MOVE) onToggleTool(TransformTool.MOVE)
+                    onOpenSheet(ActiveSheet.MOVE)
+                }
             ) { tint -> MoveToolIcon(color = tint, size = 21.dp) }
 
             ToolbarItemButton(
                 testTag = "tool_rotate",
                 label = "Rotate",
-                isActive = state.activeTool == TransformTool.ROTATE && state.activeSheet == ActiveSheet.NONE,
-                onClick = { onToggleTool(TransformTool.ROTATE) }
+                isActive = state.activeTool == TransformTool.ROTATE || state.activeSheet == ActiveSheet.ROTATE,
+                onClick = {
+                    if (state.activeTool != TransformTool.ROTATE) onToggleTool(TransformTool.ROTATE)
+                    onOpenSheet(ActiveSheet.ROTATE)
+                }
             ) { tint -> RotateToolIcon(color = tint, size = 21.dp) }
 
             ToolbarItemButton(
                 testTag = "tool_scale",
                 label = "Scale",
-                isActive = state.activeTool == TransformTool.SCALE && state.activeSheet == ActiveSheet.NONE,
-                onClick = { onToggleTool(TransformTool.SCALE) }
+                isActive = state.activeTool == TransformTool.SCALE || state.activeSheet == ActiveSheet.SCALE,
+                onClick = {
+                    if (state.activeTool != TransformTool.SCALE) onToggleTool(TransformTool.SCALE)
+                    onOpenSheet(ActiveSheet.SCALE)
+                }
             ) { tint -> ScaleToolIcon(color = tint, size = 21.dp) }
 
             ToolbarSectionDivider()
@@ -152,20 +160,6 @@ fun BottomToolbar(
                 isActive = state.activeSheet == ActiveSheet.CAMERA,
                 onClick = { onOpenSheet(ActiveSheet.CAMERA) }
             ) { tint -> CameraOrbitIcon(color = tint, size = 21.dp) }
-
-            ToolbarItemButton(
-                testTag = "tool_add_asset",
-                label = "Add",
-                isActive = state.activeSheet == ActiveSheet.ADD_ASSET,
-                onClick = { onOpenSheet(ActiveSheet.ADD_ASSET) }
-            ) { tint ->
-                Icon(
-                    imageVector = Icons.Outlined.AddBox,
-                    contentDescription = "Add Asset",
-                    tint = tint,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
 
             ToolbarItemButton(
                 testTag = "tool_settings",

@@ -102,6 +102,9 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
     private var tdsUseTexLoc = -1
     private var tdsTexLoc = -1
     private var tdsHardnessLoc = -1
+    private var tdsBlurLoc = -1
+    private var tdsUvScaleLoc = -1
+    private var tdsUvOffsetLoc = -1
     private val tempShadowMat = FloatArray(16)
     private val tempShadowProj = FloatArray(16)
     private val tempShadowColor = FloatArray(4)
@@ -261,6 +264,9 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         tdsUseTexLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uUseTexture")
         tdsTexLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uTexture")
         tdsHardnessLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uHardness")
+        tdsBlurLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uBlur")
+        tdsUvScaleLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uUvScale")
+        tdsUvOffsetLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uUvOffset")
 
         litProgram = StudioShaders.linkProgram(StudioShaders.LIT_VERTEX, StudioShaders.LIT_FRAGMENT)
         litUniforms = LitUniforms(litProgram)
@@ -700,14 +706,16 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         val mesh = AssetRegistry.meshes[mKey] ?: return
         val gpu = ensureGpuMesh(mKey, mesh)
 
-        // Base object model matrix in 3D space
-        buildModelMatrix(obj, cam, tempModel)
+        // Ensure reusable unit ground-shadow quad exists for silky-smooth 3D mesh contact shadows
+        val quadKey = "__tz_soft_shadow_quad__"
+        val quadMesh = AssetRegistry.meshes[quadKey] ?: MeshFactory.createPlane(1.0f).also {
+            AssetRegistry.meshes[quadKey] = it
+        }
 
         val rad = Math.toRadians(cfg.angleDeg.toDouble())
         val dirX = kotlin.math.sin(rad).toFloat()
         val dirZ = -kotlin.math.cos(rad).toFloat()
 
-        // Map TZ pixel ranges into studio 3D world units
         val distWorld = (cfg.distance / 700f) * 2.8f
         val offXWorld = (cfg.offsetX / 500f) * 2.5f
         val offZWorld = (cfg.offsetY / 500f) * 2.5f
@@ -723,6 +731,8 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
             com.example.model.ThreeDShadowPreset.EXTRUDED_PROJECTION -> (cfg.stretch * 1.45f).coerceIn(0.25f, 4.5f)
             com.example.model.ThreeDShadowPreset.FLOOR_LINE -> (cfg.stretch * 0.28f).coerceIn(0.10f, 1.2f)
         }
+        val blurNorm = (cfg.blur / 100f).coerceIn(0f, 1f)
+        val hardnessNorm = cfg.hardness.coerceIn(0f, 1f)
         val expandScale = 1.0f + cfg.expand.coerceIn(0f, 2.0f) * 0.65f
         val skew = when (cfg.preset) {
             com.example.model.ThreeDShadowPreset.FLOOR_LINE -> 0.22f
@@ -730,18 +740,7 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
             com.example.model.ThreeDShadowPreset.ATTACHED -> 0.72f * effectiveStretch
         }
 
-        // Planar floor-projection matrix: collapses world Y into baseY and shears along shadow angle
-        val px = obj.transform.position.x + dirX * distWorld + offXWorld
-        val pz = obj.transform.position.z + dirZ * distWorld + offZWorld
-        val py = baseY
-
-        // Column-major planar shadow projection matrix
-        tempShadowProj[0] = expandScale; tempShadowProj[4] = dirX * skew; tempShadowProj[8] = 0f;           tempShadowProj[12] = px - obj.transform.position.x * expandScale - baseY * dirX * skew
-        tempShadowProj[1] = 0f;          tempShadowProj[5] = 0.008f;      tempShadowProj[9] = 0f;           tempShadowProj[13] = py
-        tempShadowProj[2] = 0f;          tempShadowProj[6] = dirZ * skew; tempShadowProj[10] = expandScale; tempShadowProj[14] = pz - obj.transform.position.z * expandScale - baseY * dirZ * skew
-        tempShadowProj[3] = 0f;          tempShadowProj[7] = 0f;          tempShadowProj[11] = 0f;          tempShadowProj[15] = 1f
-
-        val baseAlpha = (cfg.opacity.coerceIn(0f, 1f) * obj.opacity.coerceIn(0f, 1f)).coerceIn(0f, 0.95f)
+        val baseAlpha = (cfg.opacity.coerceIn(0f, 1f) * obj.opacity.coerceIn(0f, 1f)).coerceIn(0f, 0.92f)
         if (cfg.autoColor) {
             tempShadowColor[0] = if (isNatural) 0.04f else 0.015f
             tempShadowColor[1] = if (isNatural) 0.05f else 0.015f
@@ -752,6 +751,7 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
             tempShadowColor[1] = ((c shr 8) and 0xFF) / 255f
             tempShadowColor[2] = (c and 0xFF) / 255f
         }
+        tempShadowColor[3] = baseAlpha
 
         val texKey = obj.textureKey ?: mesh.textureKey
         val gpuTexId = if (texKey != null) ensureGpuTexture(texKey, repeat = false) else 0
@@ -765,46 +765,76 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
         GLES30.glPolygonOffset(-1.5f, -2.0f)
 
-        GLES30.glUniform1f(tdsHardnessLoc, cfg.hardness.coerceIn(0f, 1f))
+        GLES30.glUniform4fv(tdsColorLoc, 1, tempShadowColor, 0)
+        GLES30.glUniform1f(tdsHardnessLoc, hardnessNorm)
+        GLES30.glUniform1f(tdsBlurLoc, blurNorm)
+
         if (useTex) {
+            // Single-pass GPU Vogel-disk blurred shadow on padded ground-projected 2D image quad
+            buildModelMatrix(obj, cam, tempModel)
+            val pad = (blurNorm * 0.22f * (1f - hardnessNorm * 0.5f)).coerceIn(0f, 0.24f)
+            val padScale = 1f + pad * 2f
+            val uvScale = 1f + pad * 2f
+            val uvOffset = -pad
+
+            // Expand UV sampling slightly outward so blurred shadow never clips at quad border
+            GLES30.glUniform2f(tdsUvScaleLoc, uvScale, uvScale)
+            GLES30.glUniform2f(tdsUvOffsetLoc, uvOffset, uvOffset)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, gpuTexId)
             GLES30.glUniform1i(tdsTexLoc, 0)
             GLES30.glUniform1i(tdsUseTexLoc, 1)
-        } else {
-            GLES30.glUniform1i(tdsUseTexLoc, 0)
-        }
 
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, gpu.vbo)
-        GLES30.glEnableVertexAttribArray(0)
-        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 8 * 4, 0)
-        GLES30.glEnableVertexAttribArray(2)
-        GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, 8 * 4, 6 * 4)
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, gpu.ebo)
+            val px = obj.transform.position.x + dirX * distWorld + offXWorld
+            val pz = obj.transform.position.z + dirZ * distWorld + offZWorld
+            val totalScale = expandScale * padScale
+            tempShadowProj[0] = totalScale; tempShadowProj[4] = dirX * skew; tempShadowProj[8] = 0f;         tempShadowProj[12] = px - obj.transform.position.x * totalScale - baseY * dirX * skew
+            tempShadowProj[1] = 0f;         tempShadowProj[5] = 0.004f;      tempShadowProj[9] = 0f;         tempShadowProj[13] = baseY
+            tempShadowProj[2] = 0f;         tempShadowProj[6] = dirZ * skew; tempShadowProj[10] = totalScale; tempShadowProj[14] = pz - obj.transform.position.z * totalScale - baseY * dirZ * skew
+            tempShadowProj[3] = 0f;         tempShadowProj[7] = 0f;          tempShadowProj[11] = 0f;         tempShadowProj[15] = 1f
 
-        val blurAmt = (cfg.blur / 100f).coerceIn(0f, 1f) * (1.0f - cfg.hardness.coerceIn(0f, 1f) * 0.55f)
-        val passCount = if (blurAmt > 0.08f) 5 else 1
-        val spread = blurAmt * 0.22f
-        val perPassAlpha = if (passCount == 1) baseAlpha else (baseAlpha / (passCount * 0.62f)).coerceIn(0f, 0.90f)
-        tempShadowColor[3] = perPassAlpha
-        GLES30.glUniform4fv(tdsColorLoc, 1, tempShadowColor, 0)
-
-        for (p in 0 until passCount) {
-            val ox: Float
-            val oz: Float
-            when (p) {
-                0 -> { ox = 0f; oz = 0f }
-                1 -> { ox = spread; oz = 0f }
-                2 -> { ox = -spread; oz = 0f }
-                3 -> { ox = 0f; oz = spread }
-                else -> { ox = 0f; oz = -spread }
-            }
-            tempShadowProj[12] = px - obj.transform.position.x * expandScale - baseY * dirX * skew + ox
-            tempShadowProj[14] = pz - obj.transform.position.z * expandScale - baseY * dirZ * skew + oz
             Matrix.multiplyMM(tempShadowMat, 0, tempShadowProj, 0, tempModel, 0)
             Matrix.multiplyMM(tempMvp, 0, cam.viewProjMatrix, 0, tempShadowMat, 0)
             GLES30.glUniformMatrix4fv(tdsMvpLoc, 1, false, tempMvp, 0)
+
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, gpu.vbo)
+            GLES30.glEnableVertexAttribArray(0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 8 * 4, 0)
+            GLES30.glEnableVertexAttribArray(2)
+            GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, 8 * 4, 6 * 4)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, gpu.ebo)
             GLES30.glDrawElements(GLES30.GL_TRIANGLES, gpu.indexCount, GLES30.GL_UNSIGNED_INT, 0)
+        } else {
+            // Single-pass smooth radial Gaussian ground shadow for 3D meshes (zero dark ghost stacking!)
+            val quadGpu = ensureGpuMesh(quadKey, quadMesh)
+            GLES30.glUniform1i(tdsUseTexLoc, 0)
+            GLES30.glUniform2f(tdsUvScaleLoc, 1f, 1f)
+            GLES30.glUniform2f(tdsUvOffsetLoc, 0f, 0f)
+
+            val halfW = (mesh.maxBounds.x - mesh.minBounds.x).coerceAtLeast(0.6f) * obj.transform.scale.x
+            val halfD = (mesh.maxBounds.z - mesh.minBounds.z).coerceAtLeast(0.6f) * obj.transform.scale.z
+            val radiusBase = (kotlin.math.max(halfW, halfD) * 1.45f) * expandScale * (1f + blurNorm * 0.65f)
+            val lengthScale = radiusBase * (0.85f + effectiveStretch * 0.55f)
+            val shiftMag = distWorld + (effectiveStretch - 0.5f).coerceAtLeast(0f) * 0.45f
+
+            val sx = obj.transform.position.x + dirX * shiftMag + offXWorld
+            val sz = obj.transform.position.z + dirZ * shiftMag + offZWorld
+
+            Matrix.setIdentityM(tempShadowMat, 0)
+            Matrix.translateM(tempShadowMat, 0, sx, baseY, sz)
+            Matrix.rotateM(tempShadowMat, 0, -cfg.angleDeg, 0f, 1f, 0f)
+            val zScale = if (cfg.preset == com.example.model.ThreeDShadowPreset.FLOOR_LINE) radiusBase * 0.35f else lengthScale
+            Matrix.scaleM(tempShadowMat, 0, radiusBase, 1f, zScale)
+            Matrix.multiplyMM(tempMvp, 0, cam.viewProjMatrix, 0, tempShadowMat, 0)
+            GLES30.glUniformMatrix4fv(tdsMvpLoc, 1, false, tempMvp, 0)
+
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quadGpu.vbo)
+            GLES30.glEnableVertexAttribArray(0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 8 * 4, 0)
+            GLES30.glEnableVertexAttribArray(2)
+            GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, 8 * 4, 6 * 4)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, quadGpu.ebo)
+            GLES30.glDrawElements(GLES30.GL_TRIANGLES, quadGpu.indexCount, GLES30.GL_UNSIGNED_INT, 0)
         }
 
         GLES30.glDisableVertexAttribArray(0)

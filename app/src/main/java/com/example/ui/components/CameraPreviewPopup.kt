@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -128,58 +129,98 @@ fun CameraPreviewPopupContent(
             )
         }
 
-        // Quick Controls inside Popup: Movement & Angle
-        Row(
+        // Symmetrical 2x2 icon-based quick control grid (zero clipped text on any screen width)
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Button(
-                onClick = onTogglePlay,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (state.cameraAnimation.isPlaying) ToolActiveBg else IconActive,
-                    contentColor = if (state.cameraAnimation.isPlaying) IconActive else BgMain
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f).height(42.dp).testTag("popup_play_movement")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(if (state.cameraAnimation.isPlaying) "Playing" else "Play Move")
+                Button(
+                    onClick = onTogglePlay,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (state.cameraAnimation.isPlaying) ToolActiveBg else IconActive,
+                        contentColor = if (state.cameraAnimation.isPlaying) IconActive else BgMain
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(44.dp).testTag("popup_play_movement")
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (state.cameraAnimation.isPlaying) "Playing" else "Play Move",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onStop,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(44.dp)
+                ) {
+                    Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = TextTitle, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Stop",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextTitle,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
 
-            OutlinedButton(
-                onClick = onStop,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.height(42.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = TextTitle, modifier = Modifier.size(18.dp))
-            }
+                OutlinedButton(
+                    onClick = onFocusSubject,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(44.dp).testTag("popup_btn_auto_focus")
+                ) {
+                    Icon(
+                        Icons.Outlined.CenterFocusStrong,
+                        contentDescription = "Auto-Focus Subject",
+                        tint = IconActive,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Auto-Focus",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextTitle,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
 
-            OutlinedButton(
-                onClick = onFocusSubject,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.height(42.dp).testTag("popup_btn_auto_focus")
-            ) {
-                Icon(
-                    Icons.Outlined.CenterFocusStrong,
-                    contentDescription = "Auto-Focus Subject",
-                    tint = IconActive,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            Button(
-                onClick = onEnterFullscreenPreview,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ToolActiveBg,
-                    contentColor = IconActive
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f).height(42.dp).testTag("btn_enter_fullscreen_preview")
-            ) {
-                Icon(Icons.Rounded.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Preview", style = MaterialTheme.typography.labelLarge)
+                Button(
+                    onClick = onEnterFullscreenPreview,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ToolActiveBg,
+                        contentColor = IconActive
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(44.dp).testTag("btn_enter_fullscreen_preview")
+                ) {
+                    Icon(Icons.Rounded.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Preview",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
 
