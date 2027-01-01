@@ -866,7 +866,7 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         )
 
         val fLen = 1.15f
-        val halfH = fLen * tan(Math.toRadians((sc.fovDeg * 0.5).toDouble())).toFloat()
+        val halfH = fLen * tan(Math.toRadians(sc.fovDeg * 0.5)).toFloat()
         val halfW = halfH * state.effectiveAspectRatio()
 
         // 0 = apex (already 0,0,0,1)

@@ -33,7 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.NoteAdd
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TouchApp
@@ -153,7 +153,7 @@ fun MenuSidePanel(
                 Text("Project & Assets", style = MaterialTheme.typography.titleSmall, color = IconActive)
 
                 MenuActionItem(
-                    icon = Icons.Outlined.NoteAdd,
+                    icon = Icons.AutoMirrored.Outlined.NoteAdd,
                     title = "New Blank Scene",
                     subtitle = "Clear current objects and start fresh",
                     onClick = onNewScene
