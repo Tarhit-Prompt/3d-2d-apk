@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -75,6 +76,8 @@ fun SwipeableBottomSheet(
     val scope = rememberCoroutineScope()
     val offsetY = remember { Animatable(0f) }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    val configuration = LocalConfiguration.current
+    val contentHeight = (configuration.screenHeightDp * 0.34f).dp.coerceIn(160.dp, 260.dp)
     val density = LocalDensity.current
     val minDismissPx = with(density) { 88.dp.toPx() }
     val dismissVelocityThreshold = with(density) { 680.dp.toPx() }
@@ -236,7 +239,7 @@ fun SwipeableBottomSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(155.dp)
+                        .height(contentHeight)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 14.dp)
                         .padding(bottom = 10.dp),

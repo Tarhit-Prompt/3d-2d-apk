@@ -341,7 +341,21 @@ class StudioViewModel : ViewModel() {
         }
 
         if (hitCamDist < hitObjDist && hitCamDist.isFinite()) {
-            _uiState.update { it.copy(sceneCameraSelected = true, selectedIds = emptySet()) }
+            val prevCenter = if (s.cameraAnimation.subjectTracking) s.combinedSelectionCenter() else null
+            _uiState.update { cur ->
+                val lockedEditor = if (prevCenter != null) {
+                    cur.editorCamera.copy(panX = prevCenter.x, panY = prevCenter.y, panZ = prevCenter.z)
+                } else cur.editorCamera
+                val lockedScene = if (prevCenter != null) {
+                    cur.sceneCamera.copy(panX = prevCenter.x, panY = prevCenter.y, panZ = prevCenter.z)
+                } else cur.sceneCamera
+                cur.copy(
+                    sceneCameraSelected = true,
+                    selectedIds = emptySet(),
+                    editorCamera = lockedEditor,
+                    sceneCamera = lockedScene
+                )
+            }
         } else if (hit != null) {
             if (s.multiSelectMode) {
                 toggleObjectSelection(hit.id)
@@ -349,7 +363,21 @@ class StudioViewModel : ViewModel() {
                 _uiState.update { it.copy(sceneCameraSelected = false, selectedIds = setOf(hit.id)) }
             }
         } else if (!s.multiSelectMode) {
-            _uiState.update { it.copy(sceneCameraSelected = false, selectedIds = emptySet()) }
+            val prevCenter = if (s.cameraAnimation.subjectTracking) s.combinedSelectionCenter() else null
+            _uiState.update { cur ->
+                val lockedEditor = if (prevCenter != null) {
+                    cur.editorCamera.copy(panX = prevCenter.x, panY = prevCenter.y, panZ = prevCenter.z)
+                } else cur.editorCamera
+                val lockedScene = if (prevCenter != null) {
+                    cur.sceneCamera.copy(panX = prevCenter.x, panY = prevCenter.y, panZ = prevCenter.z)
+                } else cur.sceneCamera
+                cur.copy(
+                    sceneCameraSelected = false,
+                    selectedIds = emptySet(),
+                    editorCamera = lockedEditor,
+                    sceneCamera = lockedScene
+                )
+            }
         }
     }
 

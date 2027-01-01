@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,15 +70,21 @@ fun BottomToolbar(
     onToggleLayers: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val toolbarShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-            .background(ToolbarBg)
+            .clip(toolbarShape)
+            .background(ToolbarBg, toolbarShape)
             .border(
                 width = 1.dp,
                 color = ToolbarBorder,
-                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+                shape = toolbarShape
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {} // absorb touches on empty toolbar gaps so GL viewport behind doesn't receive them
             )
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(vertical = 8.dp)

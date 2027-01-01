@@ -454,7 +454,7 @@ fun CameraRecordingPanel(
                     text = "Saved: $saved",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextTitle,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

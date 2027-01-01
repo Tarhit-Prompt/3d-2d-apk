@@ -72,12 +72,12 @@ fun CameraPreviewPopupContent(
 ) {
     val latestState by rememberUpdatedState(state)
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Real-time live feed from the Scene Camera with true aspect cropping
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(210.dp)
+                .height(176.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color.Black)
                 .border(1.dp, BtnBorder, RoundedCornerShape(14.dp))
@@ -162,7 +162,7 @@ fun CameraPreviewPopupContent(
                     ),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.weight(1f).height(44.dp).testTag("popup_play_movement")
+                    modifier = Modifier.weight(1f).height(40.dp).testTag("popup_play_movement")
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -178,7 +178,7 @@ fun CameraPreviewPopupContent(
                     onClick = onStop,
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.weight(1f).height(44.dp)
+                    modifier = Modifier.weight(1f).height(40.dp)
                 ) {
                     Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = TextTitle, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -200,7 +200,7 @@ fun CameraPreviewPopupContent(
                     onClick = onFocusSubject,
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.weight(1f).height(44.dp).testTag("popup_btn_auto_focus")
+                    modifier = Modifier.weight(1f).height(40.dp).testTag("popup_btn_auto_focus")
                 ) {
                     Icon(
                         Icons.Outlined.CenterFocusStrong,
@@ -226,7 +226,7 @@ fun CameraPreviewPopupContent(
                     ),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.weight(1f).height(44.dp).testTag("btn_enter_fullscreen_preview")
+                    modifier = Modifier.weight(1f).height(40.dp).testTag("btn_enter_fullscreen_preview")
                 ) {
                     Icon(Icons.Rounded.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))

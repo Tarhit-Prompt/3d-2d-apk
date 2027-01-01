@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.media.MediaScannerConnection
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -199,7 +200,7 @@ object CameraVideoRecorder {
 
                 listener.onFinalizing()
                 encoderSession.finish()
-                val savedName = publishVideoToMovies(appCtx, tempFile, fileName)
+                val savedName = publishVideoToMovies(appCtx, tempFile, fileName, RecordingMode.FRAME_BY_FRAME)
                 listener.onComplete(savedName)
             } catch (t: Throwable) {
                 runCatching { encoderSession?.abort() }
@@ -318,7 +319,7 @@ object CameraVideoRecorder {
 
                 listener.onFinalizing()
                 encoderSession.finish()
-                val savedName = publishVideoToMovies(appCtx, tempFile, fileName)
+                val savedName = publishVideoToMovies(appCtx, tempFile, fileName, RecordingMode.LIVE)
                 listener.onComplete(savedName)
             } catch (t: Throwable) {
                 runCatching { encoderSession?.abort() }
@@ -341,16 +342,36 @@ object CameraVideoRecorder {
         return Session(stopFlag, cancelFlag, thread, RecordingMode.LIVE)
     }
 
-    private fun publishVideoToMovies(context: Context, tempFile: File, displayName: String): String {
+    /**
+     * Resolves the dedicated subfolder for each recording mode:
+     *  - Frame-by-Frame -> Movies/3D & 2D Studio/Videos/video v1
+     *  - Live Record    -> Movies/3D & 2D Studio/Videos/video v2
+     */
+    fun relativeVideoFolder(mode: RecordingMode): String {
+        val subFolder = if (mode == RecordingMode.FRAME_BY_FRAME) "video v1" else "video v2"
+        return "${Environment.DIRECTORY_MOVIES}/3D & 2D Studio/Videos/$subFolder"
+    }
+
+    private fun publishVideoToMovies(
+        context: Context,
+        tempFile: File,
+        displayName: String,
+        mode: RecordingMode
+    ): String {
+        check(tempFile.exists() && tempFile.length() > 0L) {
+            "Encoded video file is empty"
+        }
+        val relFolder = relativeVideoFolder(mode)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
+            val nowSec = System.currentTimeMillis() / 1000L
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+                put(MediaStore.Video.Media.TITLE, displayName.removeSuffix(".mp4"))
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(
-                    MediaStore.Video.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_MOVIES}/3D & 2D Studio"
-                )
+                put(MediaStore.Video.Media.RELATIVE_PATH, "$relFolder/")
+                put(MediaStore.Video.Media.DATE_ADDED, nowSec)
+                put(MediaStore.Video.Media.DATE_MODIFIED, nowSec)
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
@@ -360,23 +381,40 @@ object CameraVideoRecorder {
                     FileInputStream(tempFile).use { input ->
                         input.copyTo(out)
                     }
+                    out.flush()
                 } ?: throw IllegalStateException("Could not open MediaStore output stream")
 
                 val doneValues = ContentValues().apply {
                     put(MediaStore.Video.Media.IS_PENDING, 0)
+                    put(MediaStore.Video.Media.SIZE, tempFile.length())
+                    put(MediaStore.Video.Media.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
                 }
                 resolver.update(uri, doneValues, null, null)
             } catch (t: Throwable) {
                 runCatching { resolver.delete(uri, null, null) }
                 throw t
             }
-            return displayName
+            return "$relFolder/$displayName"
         } else {
-            val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
-            val appDir = File(baseDir, "3D & 2D Studio").apply { mkdirs() }
-            val dest = File(appDir, displayName)
+            val subFolder = if (mode == RecordingMode.FRAME_BY_FRAME) "video v1" else "video v2"
+            val publicRoot = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+            val targetDir = runCatching {
+                File(publicRoot, "3D & 2D Studio/Videos/$subFolder").apply { mkdirs() }
+            }.getOrNull()?.takeIf { it.exists() && it.canWrite() }
+                ?: File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir,
+                    "3D & 2D Studio/Videos/$subFolder").apply { mkdirs() }
+
+            val dest = File(targetDir, displayName)
             tempFile.copyTo(dest, overwrite = true)
-            return displayName
+            runCatching {
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(dest.absolutePath),
+                    arrayOf("video/mp4"),
+                    null
+                )
+            }
+            return "$relFolder/$displayName"
         }
     }
 

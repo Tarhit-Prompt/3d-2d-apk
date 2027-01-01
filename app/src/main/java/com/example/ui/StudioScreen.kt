@@ -81,6 +81,7 @@ import com.example.ui.components.CameraPreviewPopupContent
 import com.example.ui.components.CameraAngleSheetContent
 import com.example.ui.components.CameraMovementSheetContent
 import com.example.ui.components.CameraSheetContent
+import com.example.ui.components.CenteredStudioPopup
 import com.example.ui.components.CreditsDialog
 import com.example.ui.components.EnvironmentSheetContent
 import com.example.ui.components.ExpandFullscreenIcon
@@ -283,6 +284,14 @@ fun StudioScreen(viewModel: StudioViewModel) {
                     modifier = Modifier.fillMaxSize()
                 )
 
+                // Overlay column so BottomToolbar sits over the live 3D viewport with crisp transparent rounded top corners
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+
                 // Editor HUD overlays (hidden in Fullscreen Camera Preview mode)
                 if (!state.cameraPreviewFullscreen) {
                     val envLabel = when (state.environmentMode) {
@@ -316,6 +325,7 @@ fun StudioScreen(viewModel: StudioViewModel) {
                         ) {
                             Row(
                                 modifier = Modifier
+                                    .width(128.dp)
                                     .height(40.dp)
                                     .shadow(10.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
                                     .clip(RoundedCornerShape(12.dp))
@@ -338,18 +348,27 @@ fun StudioScreen(viewModel: StudioViewModel) {
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                Text(
-                                    text = "$zoomPercent%",
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = TextTitle,
+                                Box(
                                     modifier = Modifier
+                                        .width(56.dp)
+                                        .height(40.dp)
                                         .clickable { viewModel.resetViewToNormal() }
-                                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                                        .testTag("btn_zoom_reset")
-                                )
+                                        .testTag("btn_zoom_reset"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "$zoomPercent%",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = TextTitle,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(36.dp)
@@ -741,16 +760,18 @@ fun StudioScreen(viewModel: StudioViewModel) {
                         )
                     }
                 }
-            }
+                    }
 
-            // Bottom Toolbar (hidden during workspace fullscreen or camera preview fullscreen)
-            if (!state.workspaceFullscreen && !state.cameraPreviewFullscreen) {
-                BottomToolbar(
-                    state = state,
-                    onToggleTool = { viewModel.toggleTransformTool(it) },
-                    onOpenSheet = { viewModel.openBottomSheet(it) },
-                    onToggleLayers = { viewModel.toggleLayersPanel() }
-                )
+                    // Bottom Toolbar overlays the live GL viewport so top-left/top-right rounded corners are clean & transparent
+                    if (!state.workspaceFullscreen && !state.cameraPreviewFullscreen) {
+                        BottomToolbar(
+                            state = state,
+                            onToggleTool = { viewModel.toggleTransformTool(it) },
+                            onOpenSheet = { viewModel.openBottomSheet(it) },
+                            onToggleLayers = { viewModel.toggleLayersPanel() }
+                        )
+                    }
+                }
             }
         }
 
@@ -796,8 +817,11 @@ fun StudioScreen(viewModel: StudioViewModel) {
             ActiveSheet.NONE -> ""
         }
 
+        val isCenteredPopup = state.activeSheet == ActiveSheet.ADD_ASSET ||
+            state.activeSheet == ActiveSheet.CAMERA_PREVIEW
+
         SwipeableBottomSheet(
-            visible = state.activeSheet != ActiveSheet.NONE && !state.cameraPreviewFullscreen,
+            visible = state.activeSheet != ActiveSheet.NONE && !isCenteredPopup && !state.cameraPreviewFullscreen,
             title = sheetTitle,
             onDismiss = { viewModel.closeBottomSheet() }
         ) {
@@ -879,6 +903,30 @@ fun StudioScreen(viewModel: StudioViewModel) {
                     onSpawnNatureProp = { viewModel.spawnNatureProp(it) }
                 )
 
+                ActiveSheet.ADD_ASSET, ActiveSheet.CAMERA_PREVIEW -> Unit
+
+                ActiveSheet.SETTINGS -> SettingsSheetContent(
+                    settings = state.renderSettings,
+                    onUpdate = { viewModel.updateRenderSettings(it) }
+                )
+
+                ActiveSheet.SHADOW_3D -> ThreeDShadowSheetContent(
+                    selectedObject = state.objects.firstOrNull { it.id in state.selectedIds },
+                    onUpdateShadow = { fn -> viewModel.updateSelectedThreeDShadow(fn) },
+                    onResetShadow = { viewModel.resetSelectedThreeDShadow() }
+                )
+
+                ActiveSheet.NONE -> Unit
+            }
+        }
+
+        // Centered middle modal popups for Plus (+) Add Asset and Camera Preview
+        CenteredStudioPopup(
+            visible = isCenteredPopup && !state.cameraPreviewFullscreen,
+            title = sheetTitle,
+            onDismiss = { viewModel.closeBottomSheet() }
+        ) {
+            when (state.activeSheet) {
                 ActiveSheet.ADD_ASSET -> AddAssetSheetContent(
                     onAddPrimitive = { viewModel.addPrimitive(it) },
                     onImport2DImage = {
@@ -906,18 +954,7 @@ fun StudioScreen(viewModel: StudioViewModel) {
                     onEnterFullscreenPreview = { viewModel.enterFullscreenPreview() }
                 )
 
-                ActiveSheet.SETTINGS -> SettingsSheetContent(
-                    settings = state.renderSettings,
-                    onUpdate = { viewModel.updateRenderSettings(it) }
-                )
-
-                ActiveSheet.SHADOW_3D -> ThreeDShadowSheetContent(
-                    selectedObject = state.objects.firstOrNull { it.id in state.selectedIds },
-                    onUpdateShadow = { fn -> viewModel.updateSelectedThreeDShadow(fn) },
-                    onResetShadow = { viewModel.resetSelectedThreeDShadow() }
-                )
-
-                ActiveSheet.NONE -> Unit
+                else -> Unit
             }
         }
 
