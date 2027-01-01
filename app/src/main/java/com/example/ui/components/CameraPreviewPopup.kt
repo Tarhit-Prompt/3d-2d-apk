@@ -43,6 +43,8 @@ import com.example.model.CameraAnglePreset
 import com.example.model.CameraAspectRatio
 import com.example.model.CameraMovementPreset
 import com.example.model.CameraRigState
+import com.example.model.RecordingFps
+import com.example.model.RecordingMode
 import com.example.model.StudioUiState
 import com.example.ui.theme.BgMain
 import com.example.ui.theme.BtnBorder
@@ -62,6 +64,10 @@ fun CameraPreviewPopupContent(
     onApplyAnglePreset: (CameraAnglePreset) -> Unit,
     onUpdateSceneCamera: ((CameraRigState) -> CameraRigState) -> Unit,
     onFocusSubject: () -> Unit = {},
+    onSelectRecordingMode: (RecordingMode) -> Unit = {},
+    onSelectRecordingFps: (RecordingFps) -> Unit = {},
+    onStartRecording: () -> Unit = {},
+    onStopOrCancelRecording: () -> Unit = {},
     onEnterFullscreenPreview: () -> Unit
 ) {
     val latestState by rememberUpdatedState(state)
@@ -97,6 +103,16 @@ fun CameraPreviewPopupContent(
                 )
             }
         }
+
+        // Integrated Video Recording System (Frame-by-Frame + Live Record, 30/60 FPS)
+        CameraRecordingPanel(
+            recording = state.recording,
+            durationSec = state.cameraAnimation.durationSec,
+            onSelectMode = onSelectRecordingMode,
+            onSelectFps = onSelectRecordingFps,
+            onStartRecording = onStartRecording,
+            onStopOrCancel = onStopOrCancelRecording
+        )
 
         // Aspect Ratio Selector
         Text(

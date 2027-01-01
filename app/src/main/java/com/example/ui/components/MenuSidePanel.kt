@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -63,12 +62,9 @@ import com.example.model.StudioUiState
 import com.example.ui.theme.BgHeader
 import com.example.ui.theme.BtnBorder
 import com.example.ui.theme.BtnFillEnd
-import com.example.ui.theme.BtnFillStart
 import com.example.ui.theme.DividerColor
 import com.example.ui.theme.IconActive
 import com.example.ui.theme.IconDefault
-import com.example.ui.theme.StudioDanger
-import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextTitle
 
 @Composable

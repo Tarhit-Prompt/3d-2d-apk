@@ -705,6 +705,60 @@ void main() {
 """
 
 
+    const val SHADOW_BLUR_VERTEX = """#version 300 es
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec2 aUv;
+out vec2 vUv;
+void main() {
+    vUv = aUv;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+"""
+
+    const val SHADOW_BLUR_FRAGMENT = """#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uSource;
+uniform vec2 uDirection;     // (1/size, 0) for H-pass, (0, 1/size) for V-pass
+uniform float uSigma;        // Gaussian sigma in texels (0.0 -> sharp copy, 14.0 -> buttery soft)
+uniform float uPad;          // Padding fraction for source extraction (e.g. 0.22 on H-pass, 0.0 on V-pass)
+uniform int uExtractAlpha;   // 1 on H-pass (remap padded UV into source [0..1]), 0 on V-pass
+out vec4 fragColor;
+
+float fetchAlpha(vec2 uv) {
+    if (uExtractAlpha == 1) {
+        // Map padded [0..1] FBO coordinates into original source texture [0..1]
+        vec2 srcUv = (uv - vec2(uPad)) / max(1.0 - 2.0 * uPad, 0.01);
+        if (srcUv.x < 0.0 || srcUv.x > 1.0 || srcUv.y < 0.0 || srcUv.y > 1.0) return 0.0;
+        return texture(uSource, srcUv).a;
+    }
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+    return texture(uSource, uv).a;
+}
+
+void main() {
+    if (uSigma < 0.35) {
+        float a = fetchAlpha(vUv);
+        fragColor = vec4(0.0, 0.0, 0.0, a);
+        return;
+    }
+    // True 33-tap 1D separable Gaussian convolution (H + V = 1,089-tap equivalent smooth 2D blur!)
+    float sum = fetchAlpha(vUv);
+    float wSum = 1.0;
+    float invTwoSigmaSq = 1.0 / (2.0 * uSigma * uSigma);
+    float stepScale = max(1.0, uSigma / 6.5);
+    for (int i = 1; i <= 16; i++) {
+        float dist = float(i) * stepScale;
+        float w = exp(-(dist * dist) * invTwoSigmaSq);
+        vec2 off = uDirection * dist;
+        sum += fetchAlpha(vUv + off) * w;
+        sum += fetchAlpha(vUv - off) * w;
+        wSum += 2.0 * w;
+    }
+    fragColor = vec4(0.0, 0.0, 0.0, clamp(sum / wSum, 0.0, 1.0));
+}
+"""
+
     const val THREE_D_SHADOW_VERTEX = """#version 300 es
 layout(location = 0) in vec3 aPosition;
 layout(location = 2) in vec2 aTexCoord;
@@ -728,54 +782,30 @@ uniform float uHardness;
 uniform float uBlur;
 out vec4 fragColor;
 
-float sampleAlphaSafe(vec2 uv) {
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
-    return texture(uTexture, uv).a;
-}
-
 void main() {
     float mask = 0.0;
     if (uUseTexture == 1) {
-        // Real single-pass GPU 21-tap Vogel-disk Gaussian soft shadow blur (zero ghost copies, zero banding)
-        float radius = mix(0.002, 0.085, clamp(uBlur, 0.0, 1.0)) * mix(1.15, 0.25, clamp(uHardness, 0.0, 1.0));
-        if (radius <= 0.004) {
-            float a = sampleAlphaSafe(vTexCoord);
-            mask = smoothstep(0.02, mix(0.55, 0.12, uHardness), a);
-        } else {
-            float sum = 0.0;
-            float wSum = 0.0;
-            // Center sample
-            float cA = sampleAlphaSafe(vTexCoord);
-            sum += cA * 1.4;
-            wSum += 1.4;
-            const float GOLDEN_ANGLE = 2.39996323;
-            for (int i = 1; i <= 20; i++) {
-                float fi = float(i) / 20.0;
-                float r = sqrt(fi) * radius;
-                float theta = float(i) * GOLDEN_ANGLE;
-                vec2 offset = vec2(cos(theta), sin(theta)) * r;
-                float w = exp(-fi * 2.1);
-                sum += sampleAlphaSafe(vTexCoord + offset) * w;
-                wSum += w;
-            }
-            float blurred = sum / wSum;
-            float lo = mix(0.015, 0.18, clamp(uHardness, 0.0, 1.0));
-            float hi = mix(0.75, 0.34, clamp(uHardness, 0.0, 1.0));
-            mask = smoothstep(lo, hi, blurred);
-        }
+        if (vTexCoord.x < 0.0 || vTexCoord.x > 1.0 || vTexCoord.y < 0.0 || vTexCoord.y > 1.0) discard;
+        // Sample pre-blurred 2-pass separable Gaussian alpha FBO (100% continuous, zero banding!)
+        float a = texture(uTexture, vTexCoord).a;
+        float h = clamp(uHardness, 0.0, 1.0);
+        // Low hardness -> pure linear/gentle photographic falloff; high hardness -> crisp silhouette edge
+        float lo = mix(0.0, 0.36, h * h);
+        float hi = mix(1.0, 0.50, h);
+        float shaped = smoothstep(lo, max(lo + 0.04, hi), a);
+        mask = mix(a, shaped, 0.35 + h * 0.65);
     } else {
-        // Smooth radial Gaussian ground shadow for 3D meshes (zero self-stacking triangle artifacts)
+        // Silky-smooth radial Gaussian ground shadow for 3D meshes (zero dark triangle overdraw)
         vec2 centered = (vTexCoord - vec2(0.5, 0.5)) * 2.0;
-        float dist = length(centered);
-        float softness = mix(0.95, 0.22, clamp(uHardness, 0.0, 1.0));
-        float blurBoost = mix(0.72, 1.0, clamp(uBlur, 0.0, 1.0));
-        float outer = clamp(softness * blurBoost + 0.12, 0.25, 1.0);
-        float inner = clamp(mix(0.05, 0.58, clamp(uHardness, 0.0, 1.0)) * (1.0 - uBlur * 0.45), 0.0, outer - 0.08);
-        float falloff = 1.0 - smoothstep(inner, outer, dist);
-        mask = pow(clamp(falloff, 0.0, 1.0), mix(1.45, 0.9, clamp(uHardness, 0.0, 1.0)));
+        float r = length(centered);
+        float h = clamp(uHardness, 0.0, 1.0);
+        float sigma = mix(0.46, 0.24, h);
+        float g = exp(-(r * r) / (2.0 * sigma * sigma));
+        float edgeFade = 1.0 - smoothstep(0.75, 1.0, r);
+        mask = g * edgeFade;
     }
     float outAlpha = uShadowColor.a * mask;
-    if (outAlpha < 0.003) discard;
+    if (outAlpha < 0.002) discard;
     fragColor = vec4(uShadowColor.rgb, outAlpha);
 }
 """

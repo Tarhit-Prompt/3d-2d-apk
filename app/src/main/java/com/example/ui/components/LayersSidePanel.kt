@@ -33,17 +33,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -99,10 +96,8 @@ import com.example.ui.theme.ShadowDark
 import com.example.ui.theme.StudioDanger
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextTitle
-import com.example.ui.theme.ToolActiveBg
 import com.example.ui.theme.TzAccentBlue
 import com.example.ui.theme.TzAccentPrimary
-import com.example.ui.theme.TzActivePillStroke
 import com.example.ui.theme.TzLayerRailBlue
 import com.example.ui.theme.TzThumbBackdrop
 

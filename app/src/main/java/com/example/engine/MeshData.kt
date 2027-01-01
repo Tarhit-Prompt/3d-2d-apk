@@ -505,6 +505,75 @@ object MeshFactory {
         return mergeParts(parts)
     }
 
+    /** Multi-blade procedural grass tuft sitting flush on Y=0 (super fast GPU mesh). */
+    fun createGrassTuft(blades: Int = 9): MeshData {
+        val pos = ArrayList<Float>()
+        val norm = ArrayList<Float>()
+        val uv = ArrayList<Float>()
+        val idx = ArrayList<Int>()
+        for (i in 0 until blades) {
+            val angle = (i.toFloat() / blades) * (2.0 * Math.PI)
+            val dist = 0.08f + (i % 3) * 0.14f
+            val bx = (kotlin.math.cos(angle) * dist).toFloat()
+            val bz = (kotlin.math.sin(angle) * dist).toFloat()
+            val h = 0.42f + ((i * 37) % 10) * 0.045f
+            val w = 0.055f
+            val tx = (-kotlin.math.sin(angle) * w).toFloat()
+            val tz = (kotlin.math.cos(angle) * w).toFloat()
+            val leanX = (kotlin.math.cos(angle) * 0.16f).toFloat()
+            val leanZ = (kotlin.math.sin(angle) * 0.16f).toFloat()
+            val base = pos.size / 3
+            pos.addAll(listOf(bx - tx, 0f, bz - tz, bx + tx, 0f, bz + tz, bx + leanX, h, bz + leanZ))
+            norm.addAll(listOf(0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f))
+            uv.addAll(listOf(0f, 0f, 1f, 0f, 0.5f, 1f))
+            idx.addAll(listOf(base, base + 1, base + 2))
+        }
+        return MeshData(pos.toFloatArray(), norm.toFloatArray(), uv.toFloatArray(), idx.toIntArray(), Vec3(-0.55f, 0f, -0.55f), Vec3(0.55f, 0.9f, 0.55f))
+    }
+
+    /** Faceted organic stone/boulder sitting flush on Y=0. */
+    fun createOrganicStone(): MeshData {
+        val base = createSphere(rings = 7, sectors = 10)
+        val p = base.positions.clone()
+        var i = 0
+        while (i < p.size) {
+            val x = p[i]
+            val y = p[i + 1]
+            val z = p[i + 2]
+            val ripple = 0.85f + 0.18f * kotlin.math.sin(x * 5.2f + z * 3.8f) + 0.12f * kotlin.math.cos(y * 4.4f)
+            p[i] = x * ripple * 1.25f
+            p[i + 1] = ((y + 0.5f).coerceAtLeast(0f)) * ripple * 0.72f
+            p[i + 2] = z * ripple * 1.05f
+            i += 3
+        }
+        return MeshData(p, base.normals, base.uvs, base.indices, Vec3(-0.75f, 0f, -0.65f), Vec3(0.75f, 0.75f, 0.65f))
+    }
+
+    /** Stylized low-poly tree with trunk + two tapered foliage cones sitting flush on Y=0. */
+    fun createStylizedTree(): MeshData {
+        val pos = ArrayList<Float>()
+        val norm = ArrayList<Float>()
+        val uv = ArrayList<Float>()
+        val idx = ArrayList<Int>()
+        fun append(m: MeshData, oy: Float, sx: Float, sy: Float, sz: Float) {
+            val vOff = pos.size / 3
+            var i = 0
+            while (i < m.positions.size) {
+                pos.add(m.positions[i] * sx)
+                pos.add(m.positions[i + 1] * sy + oy)
+                pos.add(m.positions[i + 2] * sz)
+                norm.add(m.normals[i]); norm.add(m.normals[i + 1]); norm.add(m.normals[i + 2])
+                i += 3
+            }
+            for (u in m.uvs) uv.add(u)
+            for (k in m.indices) idx.add(k + vOff)
+        }
+        append(createCylinder(segments = 10), 0f, 0.28f, 1.15f, 0.28f)
+        append(createCone(segments = 12), 0.90f, 1.35f, 1.55f, 1.35f)
+        append(createCone(segments = 12), 1.75f, 0.95f, 1.25f, 0.95f)
+        return MeshData(pos.toFloatArray(), norm.toFloatArray(), uv.toFloatArray(), idx.toIntArray(), Vec3(-0.9f, 0f, -0.9f), Vec3(0.9f, 3.2f, 0.9f))
+    }
+
     private fun createBoxPart(
         minX: Float, minY: Float, minZ: Float,
         maxX: Float, maxY: Float, maxZ: Float

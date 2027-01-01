@@ -76,25 +76,42 @@ object CameraMath {
             CameraMovementPreset.ORBIT_RIGHT ->
                 baseWithTrack.copy(azimuthDeg = baseWithTrack.azimuthDeg + 90f * e)
 
+            CameraMovementPreset.TURNTABLE ->
+                baseWithTrack.copy(azimuthDeg = baseWithTrack.azimuthDeg + 360f * resolvedAnim.progress)
+
             CameraMovementPreset.CINEMATIC_ORBIT ->
                 baseWithTrack.copy(
                     azimuthDeg = baseWithTrack.azimuthDeg + 120f * e,
                     elevationDeg = (baseWithTrack.elevationDeg + sin(e * PI).toFloat() * 14f).coerceIn(-80f, 85f),
-                    distance = (baseWithTrack.distance * (1f - 0.18f * sin(e * PI).toFloat())).coerceIn(1.2f, 40f)
+                    distance = (baseWithTrack.distance * (1f - 0.18f * sin(e * PI).toFloat())).coerceIn(0.6f, 120f)
+                )
+
+            CameraMovementPreset.ARC_SHOT ->
+                baseWithTrack.copy(
+                    azimuthDeg = baseWithTrack.azimuthDeg + 150f * e,
+                    elevationDeg = (baseWithTrack.elevationDeg + 10f * sin(e * PI).toFloat()).coerceIn(-80f, 85f)
                 )
 
             CameraMovementPreset.DOLLY_IN ->
-                baseWithTrack.copy(distance = (baseWithTrack.distance * (1f - 0.52f * e)).coerceIn(1.2f, 40f))
+                baseWithTrack.copy(distance = (baseWithTrack.distance * (1f - 0.52f * e)).coerceIn(0.5f, 120f))
 
             CameraMovementPreset.DOLLY_OUT ->
-                baseWithTrack.copy(distance = (baseWithTrack.distance * (1f + 0.85f * e)).coerceIn(1.2f, 45f))
+                baseWithTrack.copy(distance = (baseWithTrack.distance * (1f + 0.85f * e)).coerceIn(0.5f, 120f))
+
+            CameraMovementPreset.SLOW_PUSH ->
+                baseWithTrack.copy(distance = (baseWithTrack.distance * (1f - 0.30f * e)).coerceIn(0.5f, 120f))
+
+            CameraMovementPreset.PULL_BACK ->
+                baseWithTrack.copy(
+                    distance = (baseWithTrack.distance * (1f + 1.15f * e)).coerceIn(0.5f, 120f),
+                    elevationDeg = (baseWithTrack.elevationDeg + 12f * e).coerceIn(-80f, 85f)
+                )
 
             CameraMovementPreset.DOLLY_ZOOM -> {
-                // Classic Hitchcock Vertigo effect: maintain subject framing width while changing FOV & distance
-                val startDist = baseWithTrack.distance.coerceIn(2f, 20f)
+                val startDist = baseWithTrack.distance.coerceIn(1.8f, 25f)
                 val startFovRad = Math.toRadians(baseWithTrack.fovDeg.toDouble())
                 val frustumHalfH = tan(startFovRad * 0.5) * startDist
-                val newDist = (startDist * (1f + 1.15f * e)).coerceIn(1.5f, 35f)
+                val newDist = (startDist * (1f + 1.15f * e)).coerceIn(1.2f, 45f)
                 val newFov = Math.toDegrees(2.0 * kotlin.math.atan(frustumHalfH / newDist)).toFloat().coerceIn(14f, 100f)
                 baseWithTrack.copy(distance = newDist, fovDeg = newFov)
             }
@@ -102,7 +119,7 @@ object CameraMath {
             CameraMovementPreset.CRASH_ZOOM -> {
                 val fastEase = easeInOutCubic((resolvedAnim.progress * 1.15f).coerceIn(0f, 1f))
                 baseWithTrack.copy(
-                    distance = (baseWithTrack.distance * (1f - 0.65f * fastEase)).coerceIn(1.1f, 40f),
+                    distance = (baseWithTrack.distance * (1f - 0.65f * fastEase)).coerceIn(0.6f, 120f),
                     fovDeg = (baseWithTrack.fovDeg - 18f * fastEase).coerceIn(18f, 95f)
                 )
             }
@@ -112,6 +129,11 @@ object CameraMath {
 
             CameraMovementPreset.PAN_RIGHT ->
                 baseWithTrack.copy(azimuthDeg = baseWithTrack.azimuthDeg + 45f * e)
+
+            CameraMovementPreset.WHIP_PAN -> {
+                val whip = easeInOutCubic((resolvedAnim.progress * 1.6f).coerceIn(0f, 1f))
+                baseWithTrack.copy(azimuthDeg = baseWithTrack.azimuthDeg + 110f * whip)
+            }
 
             CameraMovementPreset.TRACK_LEFT -> {
                 val rad = Math.toRadians(baseWithTrack.azimuthDeg.toDouble())
@@ -141,17 +163,61 @@ object CameraMath {
             CameraMovementPreset.TILT_DOWN ->
                 baseWithTrack.copy(elevationDeg = (baseWithTrack.elevationDeg - 32f * e).coerceIn(-82f, 86f))
 
+            CameraMovementPreset.PEDESTAL_UP ->
+                baseWithTrack.copy(panY = baseWithTrack.panY + 1.8f * e)
+
             CameraMovementPreset.DRONE_CRANE ->
                 baseWithTrack.copy(
                     elevationDeg = (baseWithTrack.elevationDeg + 34f * e).coerceIn(-80f, 85f),
-                    distance = (baseWithTrack.distance * (1f + 0.55f * e)).coerceIn(1.2f, 45f),
+                    distance = (baseWithTrack.distance * (1f + 0.55f * e)).coerceIn(0.6f, 120f),
                     azimuthDeg = baseWithTrack.azimuthDeg + 25f * e
                 )
 
-            CameraMovementPreset.ARC_SHOT ->
+            CameraMovementPreset.DRONE_RISE ->
                 baseWithTrack.copy(
-                    azimuthDeg = baseWithTrack.azimuthDeg + 150f * e,
-                    elevationDeg = (baseWithTrack.elevationDeg + 10f * sin(e * PI).toFloat()).coerceIn(-80f, 85f)
+                    elevationDeg = (baseWithTrack.elevationDeg + 42f * e).coerceIn(-80f, 86f),
+                    distance = (baseWithTrack.distance * (1f + 0.45f * e)).coerceIn(0.6f, 120f)
+                )
+
+            CameraMovementPreset.DRONE_DIVE ->
+                baseWithTrack.copy(
+                    elevationDeg = (baseWithTrack.elevationDeg - 36f * e).coerceIn(-75f, 85f),
+                    distance = (baseWithTrack.distance * (1f - 0.50f * e)).coerceIn(0.6f, 120f)
+                )
+
+            CameraMovementPreset.SPIRAL_UP ->
+                baseWithTrack.copy(
+                    azimuthDeg = baseWithTrack.azimuthDeg + 360f * e,
+                    elevationDeg = (baseWithTrack.elevationDeg + 28f * e).coerceIn(-80f, 86f),
+                    distance = (baseWithTrack.distance * (1f - 0.20f * e)).coerceIn(0.6f, 120f)
+                )
+
+            CameraMovementPreset.SPIRAL_DOWN ->
+                baseWithTrack.copy(
+                    azimuthDeg = baseWithTrack.azimuthDeg - 360f * e,
+                    elevationDeg = (baseWithTrack.elevationDeg - 26f * e).coerceIn(-75f, 86f),
+                    distance = (baseWithTrack.distance * (1f + 0.25f * e)).coerceIn(0.6f, 120f)
+                )
+
+            CameraMovementPreset.FPV_SWOOP ->
+                baseWithTrack.copy(
+                    azimuthDeg = baseWithTrack.azimuthDeg + 75f * sin(e * PI).toFloat(),
+                    elevationDeg = (baseWithTrack.elevationDeg - 18f * sin(e * PI).toFloat()).coerceIn(-75f, 85f),
+                    rollDeg = baseWithTrack.rollDeg + 14f * sin(e * 2.0 * PI).toFloat(),
+                    distance = (baseWithTrack.distance * (1f - 0.35f * sin(e * PI).toFloat())).coerceIn(0.6f, 120f)
+                )
+
+            CameraMovementPreset.FIGURE_EIGHT ->
+                baseWithTrack.copy(
+                    azimuthDeg = baseWithTrack.azimuthDeg + 42f * sin(e * 2.0 * PI).toFloat(),
+                    elevationDeg = (baseWithTrack.elevationDeg + 12f * sin(e * 4.0 * PI).toFloat()).coerceIn(-80f, 85f)
+                )
+
+            CameraMovementPreset.HANDHELD_DRIFT ->
+                baseWithTrack.copy(
+                    azimuthDeg = baseWithTrack.azimuthDeg + 6f * sin(e * 2.0 * PI).toFloat(),
+                    elevationDeg = (baseWithTrack.elevationDeg + 3.5f * sin(e * 3.0 * PI).toFloat()).coerceIn(-80f, 85f),
+                    rollDeg = baseWithTrack.rollDeg + 2.2f * sin(e * 2.0 * PI).toFloat()
                 )
         }
     }
@@ -225,7 +291,9 @@ object CameraMath {
         Matrix.setLookAtM(view, 0, eye.x, eye.y, eye.z, target.x, target.y, target.z, up.x, up.y, up.z)
 
         val proj = FloatArray(16)
-        Matrix.perspectiveM(proj, 0, rig.fovDeg.coerceIn(12f, 110f), max(0.1f, aspect), near, far)
+        val adaptiveNear = (rig.distance * 0.018f).coerceIn(near, 1.5f)
+        val adaptiveFar = max(far, rig.distance * 10f)
+        Matrix.perspectiveM(proj, 0, rig.fovDeg.coerceIn(12f, 110f), max(0.1f, aspect), adaptiveNear, adaptiveFar)
 
         val vp = FloatArray(16)
         Matrix.multiplyMM(vp, 0, proj, 0, view, 0)

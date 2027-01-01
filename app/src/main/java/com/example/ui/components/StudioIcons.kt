@@ -256,37 +256,6 @@ fun EnvironmentGlobeIcon(color: Color, modifier: Modifier = Modifier, size: Dp =
 }
 
 @Composable
-fun LayersStackIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 22.dp) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val sw = w * 0.08f
-
-        val top = Path().apply {
-            moveTo(w * 0.5f, h * 0.16f)
-            lineTo(w * 0.86f, h * 0.34f)
-            lineTo(w * 0.5f, h * 0.52f)
-            lineTo(w * 0.14f, h * 0.34f)
-            close()
-        }
-        val mid = Path().apply {
-            moveTo(w * 0.14f, h * 0.52f)
-            lineTo(w * 0.5f, h * 0.70f)
-            lineTo(w * 0.86f, h * 0.52f)
-        }
-        val bot = Path().apply {
-            moveTo(w * 0.14f, h * 0.68f)
-            lineTo(w * 0.5f, h * 0.86f)
-            lineTo(w * 0.86f, h * 0.68f)
-        }
-        val stroke = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawPath(top, color, style = stroke)
-        drawPath(mid, color, style = stroke)
-        drawPath(bot, color, style = stroke)
-    }
-}
-
-@Composable
 fun ExpandFullscreenIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width

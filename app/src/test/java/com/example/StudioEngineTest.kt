@@ -261,4 +261,40 @@ class StudioEngineTest {
         vm.resetViewToNormal()
         assertEquals(7.2f, vm.uiState.value.editorCamera.distance, 1e-4f)
     }
+
+    @Test
+    fun `camera recording mode and fps selection update ui state cleanly`() {
+        val vm = StudioViewModel()
+        assertEquals(com.example.model.RecordingMode.FRAME_BY_FRAME, vm.uiState.value.recording.mode)
+        assertEquals(com.example.model.RecordingFps.FPS_30, vm.uiState.value.recording.fps)
+        assertFalse(vm.uiState.value.recording.isRecording)
+
+        vm.setRecordingMode(com.example.model.RecordingMode.LIVE)
+        vm.setRecordingFps(com.example.model.RecordingFps.FPS_60)
+        assertEquals(com.example.model.RecordingMode.LIVE, vm.uiState.value.recording.mode)
+        assertEquals(com.example.model.RecordingFps.FPS_60, vm.uiState.value.recording.fps)
+
+        vm.setRecordingMode(com.example.model.RecordingMode.FRAME_BY_FRAME)
+        vm.setRecordingFps(com.example.model.RecordingFps.FPS_30)
+        assertEquals(com.example.model.RecordingMode.FRAME_BY_FRAME, vm.uiState.value.recording.mode)
+        assertEquals(com.example.model.RecordingFps.FPS_30, vm.uiState.value.recording.fps)
+    }
+
+    @Test
+    fun `video recorder output sizes are 16-pixel aligned across aspect ratios`() {
+        val (w169, h169) = com.example.engine.CameraVideoRecorder.computeOutputSize(16f / 9f)
+        assertEquals(0, w169 % 16)
+        assertEquals(0, h169 % 16)
+        assertTrue(w169 > h169)
+
+        val (w916, h916) = com.example.engine.CameraVideoRecorder.computeOutputSize(9f / 16f)
+        assertEquals(0, w916 % 16)
+        assertEquals(0, h916 % 16)
+        assertTrue(h916 > w916)
+
+        val (w11, h11) = com.example.engine.CameraVideoRecorder.computeOutputSize(1f)
+        assertEquals(0, w11 % 16)
+        assertEquals(0, h11 % 16)
+        assertEquals(w11, h11)
+    }
 }

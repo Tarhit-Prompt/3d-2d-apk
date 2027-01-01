@@ -5,7 +5,11 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.engine.AssetRegistry
+import com.example.engine.MeshFactory
 import com.example.engine.CameraMath
+import com.example.model.RecordingMode
+import com.example.model.RecordingFps
+import com.example.engine.CameraVideoRecorder
 import com.example.engine.GizmoHandle
 import com.example.engine.ImageAssetLoader
 import com.example.engine.ModelImporter
@@ -723,6 +727,70 @@ class StudioViewModel : ViewModel() {
     }
 
     // --- Object & Layers Management ---
+
+    fun spawnNatureProp(kind: String) {
+        val (label, meshKey, color, meshProvider) = when (kind.lowercase()) {
+            "grass" -> NaturePropSpec(
+                label = "Grass Cluster",
+                meshKey = "nature_grass_tuft",
+                color = 0xFF3E8E41L,
+                meshProvider = { MeshFactory.createGrassTuft() }
+            )
+            "stone" -> NaturePropSpec(
+                label = "Stone Rock",
+                meshKey = "nature_organic_stone",
+                color = 0xFF8A8F98L,
+                meshProvider = { MeshFactory.createOrganicStone() }
+            )
+            "tree" -> NaturePropSpec(
+                label = "Stylized Tree",
+                meshKey = "nature_stylized_tree",
+                color = 0xFF2E6F40L,
+                meshProvider = { MeshFactory.createStylizedTree() }
+            )
+            else -> return
+        }
+        val mesh = AssetRegistry.meshes.getOrPut(meshKey) { meshProvider() }
+        val existingCount = _uiState.value.objects.count { it.meshKey == meshKey }
+        val spreadIndex = existingCount % 8
+        val radius = 1.6f + (existingCount / 8) * 1.1f
+        val angle = spreadIndex * (kotlin.math.PI.toFloat() / 4f)
+        val posX = kotlin.math.cos(angle) * radius
+        val posZ = kotlin.math.sin(angle) * radius
+        val obj = SceneObject(
+            id = UUID.randomUUID().toString(),
+            name = "$label ${existingCount + 1}",
+            type = ObjectType.MODEL_3D,
+            transform = Transform3D(
+                position = Vec3(posX, 0f, posZ),
+                rotationDeg = Vec3(0f, (spreadIndex * 47f) % 360f, 0f),
+                scale = when (kind.lowercase()) {
+                    "grass" -> Vec3(1.1f, 1.0f, 1.1f)
+                    "stone" -> Vec3(1.0f, 0.9f, 1.0f)
+                    else -> Vec3(1.0f, 1.0f, 1.0f)
+                }
+            ),
+            colorArgb = color,
+            meshKey = meshKey,
+            localBoundsMin = mesh.minBounds,
+            localBoundsMax = mesh.maxBounds
+        )
+        _uiState.update {
+            it.copy(
+                objects = it.objects + obj,
+                sceneCameraSelected = false,
+                selectedIds = setOf(obj.id)
+            )
+        }
+        showStatus("Added ${obj.name}")
+    }
+
+    private data class NaturePropSpec(
+        val label: String,
+        val meshKey: String,
+        val color: Long,
+        val meshProvider: () -> com.example.engine.MeshData
+    )
 
     fun addPrimitive(type: ObjectType) {
         val count = _uiState.value.objects.count { it.type == type } + 1
@@ -1744,7 +1812,173 @@ class StudioViewModel : ViewModel() {
         val light: LightSettings
     )
 
+    private var recordingSession: CameraVideoRecorder.Session? = null
+
+    fun setRecordingMode(mode: RecordingMode) {
+        if (_uiState.value.recording.isRecording || _uiState.value.recording.isFinalizing) return
+        _uiState.update {
+            it.copy(
+                recording = it.recording.copy(
+                    mode = mode,
+                    errorMessage = null
+                )
+            )
+        }
+    }
+
+    fun setRecordingFps(fps: RecordingFps) {
+        if (_uiState.value.recording.isRecording || _uiState.value.recording.isFinalizing) return
+        _uiState.update {
+            it.copy(
+                recording = it.recording.copy(
+                    fps = fps,
+                    errorMessage = null
+                )
+            )
+        }
+    }
+
+    fun startCameraRecording(context: Context) {
+        val current = _uiState.value
+        if (current.recording.isRecording || current.recording.isFinalizing) return
+
+        val mode = current.recording.mode
+        val fps = current.recording.fps
+        val durationSec = current.cameraAnimation.durationSec.coerceIn(0.5f, 30f)
+        val estimatedTotalFrames = if (mode == RecordingMode.FRAME_BY_FRAME) {
+            kotlin.math.round(durationSec * fps.value).toInt().coerceAtLeast(2)
+        } else {
+            0
+        }
+
+        _uiState.update {
+            it.copy(
+                recording = it.recording.copy(
+                    isRecording = true,
+                    isFinalizing = false,
+                    progress = 0f,
+                    currentFrame = 0,
+                    totalFrames = estimatedTotalFrames,
+                    elapsedSec = 0f,
+                    errorMessage = null
+                )
+            )
+        }
+
+        val lastProgressEmitNs = java.util.concurrent.atomic.AtomicLong(0L)
+        val listener = object : CameraVideoRecorder.Listener {
+            override fun onProgress(update: CameraVideoRecorder.ProgressUpdate) {
+                val now = System.nanoTime()
+                val prev = lastProgressEmitNs.get()
+                val isFinalFrame = update.totalFrames > 0 && update.currentFrame >= update.totalFrames
+                if (!isFinalFrame && prev != 0L && (now - prev) < 100_000_000L) {
+                    return
+                }
+                lastProgressEmitNs.set(now)
+                _uiState.update {
+                    it.copy(
+                        recording = it.recording.copy(
+                            isRecording = true,
+                            isFinalizing = false,
+                            currentFrame = update.currentFrame,
+                            totalFrames = update.totalFrames,
+                            progress = update.progress,
+                            elapsedSec = update.elapsedSec
+                        )
+                    )
+                }
+            }
+
+            override fun onFinalizing() {
+                _uiState.update {
+                    it.copy(
+                        recording = it.recording.copy(
+                            isRecording = false,
+                            isFinalizing = true,
+                            progress = 1f
+                        )
+                    )
+                }
+            }
+
+            override fun onComplete(savedDisplayName: String) {
+                recordingSession = null
+                _uiState.update {
+                    it.copy(
+                        recording = it.recording.copy(
+                            isRecording = false,
+                            isFinalizing = false,
+                            progress = 1f,
+                            lastSavedLabel = savedDisplayName,
+                            errorMessage = null
+                        )
+                    )
+                }
+                showStatus("Video saved: $savedDisplayName")
+            }
+
+            override fun onCancelled() {
+                recordingSession = null
+                _uiState.update {
+                    it.copy(
+                        recording = it.recording.copy(
+                            isRecording = false,
+                            isFinalizing = false,
+                            progress = 0f,
+                            currentFrame = 0,
+                            elapsedSec = 0f,
+                            errorMessage = null
+                        )
+                    )
+                }
+                showStatus("Recording cancelled")
+            }
+
+            override fun onError(message: String) {
+                recordingSession = null
+                _uiState.update {
+                    it.copy(
+                        recording = it.recording.copy(
+                            isRecording = false,
+                            isFinalizing = false,
+                            progress = 0f,
+                            errorMessage = message
+                        )
+                    )
+                }
+                showStatus("Recording error: $message")
+            }
+        }
+
+        recordingSession = if (mode == RecordingMode.FRAME_BY_FRAME) {
+            CameraVideoRecorder.startFrameByFrame(
+                context = context,
+                snapshotState = current,
+                fps = fps,
+                listener = listener
+            )
+        } else {
+            CameraVideoRecorder.startLive(
+                context = context,
+                stateProvider = { _uiState.value },
+                fps = fps,
+                listener = listener
+            )
+        }
+    }
+
+    fun stopCameraRecording() {
+        val session = recordingSession ?: return
+        if (session.mode == RecordingMode.FRAME_BY_FRAME) {
+            session.cancel()
+        } else {
+            session.stop()
+        }
+    }
+
     override fun onCleared() {
+        recordingSession?.cancel()
+        recordingSession = null
         animationJob?.cancel()
         statusClearJob?.cancel()
         super.onCleared()

@@ -107,7 +107,7 @@ enum class TransformTool {
 }
 
 enum class ActiveSheet {
-    NONE, MOVE, ROTATE, SCALE, CAMERA, LIGHT, ENVIRONMENT, ADD_ASSET, CAMERA_PREVIEW, SETTINGS, SHADOW_3D
+    NONE, MOVE, ROTATE, SCALE, CAMERA, CAMERA_ANGLE, CAMERA_MOVEMENT, LIGHT, ENVIRONMENT, ADD_ASSET, CAMERA_PREVIEW, SETTINGS, SHADOW_3D
 }
 
 enum class CameraSheetTab {
@@ -152,18 +152,34 @@ enum class CameraAnglePreset(
     BACK("Back", 180f, 8f, 6.5f, 45f),
     LEFT("Left", -90f, 8f, 6.5f, 45f),
     RIGHT("Right", 90f, 8f, 6.5f, 45f),
-    TOP("Top", 0f, 88f, 7.5f, 45f),
+    THREE_QUARTER("3/4 Hero", 38f, 20f, 6.2f, 45f),
+    HERO_LOW("Hero Low 3/4", 32f, -12f, 4.8f, 54f),
+    EYE_LEVEL("Eye Level", 0f, 2f, 5.8f, 45f),
+    LOW_ANGLE("Low Angle", 28f, -14f, 5.2f, 52f),
+    WORMS_EYE("Worm's Eye", 15f, -38f, 4.4f, 60f),
+    HIGH_ANGLE("High Angle", 38f, 52f, 7.2f, 45f),
+    BIRDS_EYE("Bird's Eye", 25f, 74f, 9.5f, 48f),
+    TOP("Top-Down 90°", 0f, 88f, 7.5f, 45f),
     BOTTOM("Bottom", 0f, -75f, 7.5f, 45f),
     ISOMETRIC("Isometric", 45f, 35.264f, 7.5f, 40f),
-    LOW_ANGLE("Low Angle", 28f, -10f, 5.2f, 52f),
-    HIGH_ANGLE("High Angle", 38f, 52f, 7.2f, 45f),
-    DUTCH_TILT("Dutch Tilt", 35f, 16f, 6.0f, 48f, -15f)
+    EXTREME_WIDE("Extreme Wide", 34f, 18f, 15.0f, 62f),
+    WIDE_SHOT("Wide Shot", 30f, 14f, 10.5f, 54f),
+    MEDIUM_WIDE("Medium Wide", 26f, 12f, 7.8f, 46f),
+    MEDIUM("Medium Shot", 18f, 10f, 5.4f, 42f),
+    MEDIUM_CLOSE("Medium Close", 12f, 8f, 3.8f, 36f),
+    CLOSE_UP("Close-Up", 10f, 6f, 2.7f, 32f),
+    EXTREME_CLOSE("Macro Close", 6f, 4f, 1.8f, 28f),
+    OVER_SHOULDER("Over Shoulder", 142f, 12f, 4.2f, 44f),
+    DUTCH_TILT("Dutch Left", 35f, 16f, 6.0f, 48f, -15f),
+    DUTCH_RIGHT("Dutch Right", -35f, 16f, 6.0f, 48f, 15f)
 }
 
 enum class MovementCategory(val label: String) {
-    ORBIT("Orbit & Rotation"),
-    DOLLY("Dolly & Push"),
-    PAN_TRACK("Pan & Tracking")
+    ORBIT("Orbit"),
+    DOLLY("Dolly & Zoom"),
+    PAN_TRACK("Pan & Track"),
+    AERIAL("Aerial & Crane"),
+    CINEMATIC("Cinematic")
 }
 
 enum class CameraMovementPreset(
@@ -173,21 +189,35 @@ enum class CameraMovementPreset(
     ORBIT_360("360° Orbit", MovementCategory.ORBIT),
     ORBIT_LEFT("Orbit Left", MovementCategory.ORBIT),
     ORBIT_RIGHT("Orbit Right", MovementCategory.ORBIT),
+    ARC_SHOT("Arc Shot", MovementCategory.ORBIT),
     CINEMATIC_ORBIT("Cinematic Orbit", MovementCategory.ORBIT),
+    TURNTABLE("Slow Turntable", MovementCategory.ORBIT),
 
     DOLLY_IN("Dolly In", MovementCategory.DOLLY),
     DOLLY_OUT("Dolly Out", MovementCategory.DOLLY),
+    SLOW_PUSH("Slow Push-In", MovementCategory.DOLLY),
+    PULL_BACK("Pull-Back Reveal", MovementCategory.DOLLY),
     DOLLY_ZOOM("Dolly Zoom (Vertigo)", MovementCategory.DOLLY),
     CRASH_ZOOM("Crash Zoom", MovementCategory.DOLLY),
 
     PAN_LEFT("Pan Left", MovementCategory.PAN_TRACK),
     PAN_RIGHT("Pan Right", MovementCategory.PAN_TRACK),
+    WHIP_PAN("Whip Pan", MovementCategory.PAN_TRACK),
     TRACK_LEFT("Track Left", MovementCategory.PAN_TRACK),
     TRACK_RIGHT("Track Right", MovementCategory.PAN_TRACK),
     TILT_UP("Tilt Up", MovementCategory.PAN_TRACK),
     TILT_DOWN("Tilt Down", MovementCategory.PAN_TRACK),
-    DRONE_CRANE("Drone Crane Shot", MovementCategory.PAN_TRACK),
-    ARC_SHOT("Arc Shot", MovementCategory.PAN_TRACK)
+    PEDESTAL_UP("Pedestal Rise", MovementCategory.PAN_TRACK),
+
+    DRONE_CRANE("Drone Crane", MovementCategory.AERIAL),
+    DRONE_RISE("Drone Ascend", MovementCategory.AERIAL),
+    DRONE_DIVE("Drone Dive", MovementCategory.AERIAL),
+    SPIRAL_UP("Spiral Up", MovementCategory.AERIAL),
+    SPIRAL_DOWN("Spiral Down", MovementCategory.AERIAL),
+
+    FPV_SWOOP("FPV Swoop", MovementCategory.CINEMATIC),
+    FIGURE_EIGHT("Figure-8 Drift", MovementCategory.CINEMATIC),
+    HANDHELD_DRIFT("Handheld Sway", MovementCategory.CINEMATIC)
 }
 
 data class CameraRigState(
@@ -202,6 +232,29 @@ data class CameraRigState(
     val dofEnabled: Boolean = false,
     val apertureFStop: Float = 2.8f,
     val focusDistance: Float = 0f // 0f = Auto focus on target/selected subject
+)
+
+enum class RecordingMode(val label: String, val subtitle: String) {
+    FRAME_BY_FRAME("Frame-by-Frame", "Exact offline render · Zero frame drop"),
+    LIVE("Live Record", "Real-time MediaCodec surface capture")
+}
+
+enum class RecordingFps(val value: Int, val label: String) {
+    FPS_30(30, "30 FPS"),
+    FPS_60(60, "60 FPS")
+}
+
+data class CameraRecordingState(
+    val mode: RecordingMode = RecordingMode.FRAME_BY_FRAME,
+    val fps: RecordingFps = RecordingFps.FPS_30,
+    val isRecording: Boolean = false,
+    val isFinalizing: Boolean = false,
+    val progress: Float = 0f,
+    val currentFrame: Int = 0,
+    val totalFrames: Int = 0,
+    val elapsedSec: Float = 0f,
+    val lastSavedLabel: String? = null,
+    val errorMessage: String? = null
 )
 
 data class CameraAnimationState(
@@ -282,6 +335,7 @@ data class StudioUiState(
         panY = 0.7f
     ),
     val cameraAnimation: CameraAnimationState = CameraAnimationState(),
+    val recording: CameraRecordingState = CameraRecordingState(),
     val selectedAspectRatio: CameraAspectRatio = CameraAspectRatio.RATIO_16_9,
     val freeAspectRatio: Float = 1.5f,
     val environmentMode: EnvironmentMode = EnvironmentMode.DEFAULT,

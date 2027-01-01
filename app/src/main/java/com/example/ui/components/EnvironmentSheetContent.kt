@@ -24,6 +24,9 @@ import androidx.compose.material.icons.outlined.Landscape
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material.icons.rounded.Park
+import androidx.compose.material.icons.rounded.Grass
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,7 +69,8 @@ fun EnvironmentSheetContent(
     onSelectSkybox: (NaturalSkyboxMode) -> Unit,
     onSetFogDensity: (Float) -> Unit,
     onAdjustFogDensity: (Float) -> Unit,
-    onImportEnvironmentModel: () -> Unit
+    onImportEnvironmentModel: () -> Unit,
+    onSpawnNatureProp: (String) -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         EnvironmentOptionCard(
@@ -252,6 +256,45 @@ fun EnvironmentSheetContent(
             }
         }
 
+        // Quick procedural 3D nature props (offline-ready GPU meshes)
+        Text(
+            text = "3D Nature Props",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = TextTitle,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+        Text(
+            text = "Add lightweight procedural 3D grass, stones, or trees to your scene",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextMuted
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            NaturePropButton(
+                testTag = "nature_spawn_grass",
+                label = "+ Grass",
+                icon = Icons.Rounded.Grass,
+                onClick = { onSpawnNatureProp("grass") },
+                modifier = Modifier.weight(1f)
+            )
+            NaturePropButton(
+                testTag = "nature_spawn_stone",
+                label = "+ Stones",
+                icon = Icons.Rounded.Terrain,
+                onClick = { onSpawnNatureProp("stone") },
+                modifier = Modifier.weight(1f)
+            )
+            NaturePropButton(
+                testTag = "nature_spawn_tree",
+                label = "+ Trees",
+                icon = Icons.Rounded.Park,
+                onClick = { onSpawnNatureProp("tree") },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
         EnvironmentOptionCard(
             testTag = "env_import_model",
             icon = Icons.Outlined.UploadFile,
@@ -409,5 +452,43 @@ private fun EnvironmentOptionCard(
                 color = IconDefault
             )
         }
+    }
+}
+
+@Composable
+private fun NaturePropButton(
+    testTag: String,
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(BtnFillEnd)
+            .border(1.dp, DividerColor, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 6.dp)
+            .testTag(testTag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = IconActive,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = TextTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

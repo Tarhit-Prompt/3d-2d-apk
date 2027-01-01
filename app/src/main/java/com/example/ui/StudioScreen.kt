@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,6 +78,8 @@ import com.example.model.Vec3
 import com.example.ui.components.AddAssetSheetContent
 import com.example.ui.components.BottomToolbar
 import com.example.ui.components.CameraPreviewPopupContent
+import com.example.ui.components.CameraAngleSheetContent
+import com.example.ui.components.CameraMovementSheetContent
 import com.example.ui.components.CameraSheetContent
 import com.example.ui.components.CreditsDialog
 import com.example.ui.components.EnvironmentSheetContent
@@ -101,7 +102,6 @@ import com.example.ui.theme.BtnFillEnd
 import com.example.ui.theme.BtnFillStart
 import com.example.ui.theme.DividerColor
 import com.example.ui.theme.FabFill
-import com.example.ui.theme.FabRing
 import com.example.ui.theme.IconActive
 import com.example.ui.theme.IconDefault
 import com.example.ui.theme.ShadowDark
@@ -390,8 +390,8 @@ fun StudioScreen(viewModel: StudioViewModel) {
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .shadow(10.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
+                                .size(42.dp)
+                                .shadow(12.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(FabFill)
                                 .border(1.dp, DividerColor, RoundedCornerShape(12.dp))
@@ -404,10 +404,10 @@ fun StudioScreen(viewModel: StudioViewModel) {
                                     imageVector = Icons.Rounded.FullscreenExit,
                                     contentDescription = "Exit Fullscreen Workspace",
                                     tint = IconActive,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             } else {
-                                ExpandFullscreenIcon(color = IconDefault, size = 18.dp)
+                                ExpandFullscreenIcon(color = IconDefault, size = 20.dp)
                             }
                         }
 
@@ -771,7 +771,11 @@ fun StudioScreen(viewModel: StudioViewModel) {
                 onFocusSubject = { viewModel.focusActiveCameraOnSubject(forceSceneCam = true) },
                 onSetSelectedFollowMode = { viewModel.setSelectedFollowCameraMode(it) },
                 onSetGlobal2DFollowMode = { viewModel.setGlobal2DFollowCamera(it) },
-                onSetGlobalAllFollowMode = { viewModel.setGlobalAllFollowCamera(it) }
+                onSetGlobalAllFollowMode = { viewModel.setGlobalAllFollowCamera(it) },
+                onSelectRecordingMode = { viewModel.setRecordingMode(it) },
+                onSelectRecordingFps = { viewModel.setRecordingFps(it) },
+                onStartRecording = { viewModel.startCameraRecording(context) },
+                onStopOrCancelRecording = { viewModel.stopCameraRecording() }
             )
         }
 
@@ -781,6 +785,8 @@ fun StudioScreen(viewModel: StudioViewModel) {
             ActiveSheet.ROTATE -> "Rotate"
             ActiveSheet.SCALE -> "Scale & Size"
             ActiveSheet.CAMERA -> "Camera Angle & Movement"
+            ActiveSheet.CAMERA_ANGLE -> "Camera Angles"
+            ActiveSheet.CAMERA_MOVEMENT -> "Camera Movements"
             ActiveSheet.LIGHT -> "Studio Lighting"
             ActiveSheet.ENVIRONMENT -> "World Environment"
             ActiveSheet.ADD_ASSET -> "Add Object or Import Asset"
@@ -817,6 +823,25 @@ fun StudioScreen(viewModel: StudioViewModel) {
                     onResetTransform = { viewModel.resetSelectedTransform() }
                 )
 
+                ActiveSheet.CAMERA_ANGLE -> CameraAngleSheetContent(
+                    state = state,
+                    onSelectTarget = { viewModel.setCameraControlTarget(it) },
+                    onApplyPreset = { viewModel.applyCameraAnglePreset(it) },
+                    onSetFov = { fov -> viewModel.updateCameraRig(transform = { it.copy(fovDeg = fov) }) },
+                    onResetView = { viewModel.resetViewToNormal() },
+                    onFocusSubject = { viewModel.focusActiveCameraOnSubject() }
+                )
+
+                ActiveSheet.CAMERA_MOVEMENT -> CameraMovementSheetContent(
+                    state = state,
+                    onSelectPreset = { viewModel.selectMovementPreset(it) },
+                    onTogglePlay = { viewModel.togglePlayMovement() },
+                    onStop = { viewModel.stopMovement() },
+                    onSetLoop = { viewModel.setMovementLoop(it) },
+                    onSetTrackSubject = { viewModel.setSubjectTracking(it) },
+                    onSetDuration = { viewModel.setMovementDuration(it) }
+                )
+
                 ActiveSheet.CAMERA -> CameraSheetContent(
                     state = state,
                     onSelectTab = { viewModel.setCameraSheetTab(it) },
@@ -850,7 +875,8 @@ fun StudioScreen(viewModel: StudioViewModel) {
                     onSelectSkybox = { viewModel.setNaturalSkyboxMode(it) },
                     onSetFogDensity = { viewModel.setFogDensity(it) },
                     onAdjustFogDensity = { viewModel.adjustFogDensity(it) },
-                    onImportEnvironmentModel = { import3DEnvLauncher.launch(arrayOf("*/*")) }
+                    onImportEnvironmentModel = { import3DEnvLauncher.launch(arrayOf("*/*")) },
+                    onSpawnNatureProp = { viewModel.spawnNatureProp(it) }
                 )
 
                 ActiveSheet.ADD_ASSET -> AddAssetSheetContent(
@@ -873,6 +899,10 @@ fun StudioScreen(viewModel: StudioViewModel) {
                     onApplyAnglePreset = { viewModel.applyCameraAnglePreset(it, forceSceneCam = true) },
                     onUpdateSceneCamera = { viewModel.updateCameraRig(forceSceneCam = true, it) },
                     onFocusSubject = { viewModel.focusActiveCameraOnSubject(forceSceneCam = true) },
+                    onSelectRecordingMode = { viewModel.setRecordingMode(it) },
+                    onSelectRecordingFps = { viewModel.setRecordingFps(it) },
+                    onStartRecording = { viewModel.startCameraRecording(context) },
+                    onStopOrCancelRecording = { viewModel.stopCameraRecording() },
                     onEnterFullscreenPreview = { viewModel.enterFullscreenPreview() }
                 )
 

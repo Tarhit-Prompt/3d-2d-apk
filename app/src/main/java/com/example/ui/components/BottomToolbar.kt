@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +48,6 @@ import com.example.ui.theme.IconActive
 import com.example.ui.theme.IconDefault
 import com.example.ui.theme.ShadowDark
 import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextTitle
 import com.example.ui.theme.ToolActiveBg
 import com.example.ui.theme.ToolbarBg
 import com.example.ui.theme.ToolbarBorder
@@ -153,13 +153,27 @@ fun BottomToolbar(
 
             ToolbarSectionDivider()
 
-            // Section 3: Camera, Add & Settings
+            // Section 3: Camera Angle, Motion & Settings
             ToolbarItemButton(
-                testTag = "tool_camera",
-                label = "Camera",
-                isActive = state.activeSheet == ActiveSheet.CAMERA,
-                onClick = { onOpenSheet(ActiveSheet.CAMERA) }
+                testTag = "tool_camera_angle",
+                label = "Angle",
+                isActive = state.activeSheet == ActiveSheet.CAMERA_ANGLE || state.activeSheet == ActiveSheet.CAMERA,
+                onClick = { onOpenSheet(ActiveSheet.CAMERA_ANGLE) }
             ) { tint -> CameraOrbitIcon(color = tint, size = 21.dp) }
+
+            ToolbarItemButton(
+                testTag = "tool_camera_motion",
+                label = "Motion",
+                isActive = state.activeSheet == ActiveSheet.CAMERA_MOVEMENT,
+                onClick = { onOpenSheet(ActiveSheet.CAMERA_MOVEMENT) }
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Rounded.Videocam,
+                    contentDescription = "Camera Motion",
+                    tint = tint,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
 
             ToolbarItemButton(
                 testTag = "tool_settings",

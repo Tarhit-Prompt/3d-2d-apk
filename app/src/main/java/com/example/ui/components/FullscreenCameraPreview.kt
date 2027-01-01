@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +45,8 @@ import com.example.model.CameraMovementPreset
 import com.example.model.CameraRigState
 import com.example.model.CameraSheetTab
 import com.example.model.FollowCameraMode
+import com.example.model.RecordingFps
+import com.example.model.RecordingMode
 import com.example.model.StudioUiState
 import com.example.ui.theme.BgHeader
 import com.example.ui.theme.BtnBorder
@@ -78,7 +79,11 @@ fun FullscreenCameraPreviewOverlay(
     onFocusSubject: () -> Unit = {},
     onSetSelectedFollowMode: (FollowCameraMode) -> Unit = {},
     onSetGlobal2DFollowMode: (FollowCameraMode) -> Unit = {},
-    onSetGlobalAllFollowMode: (FollowCameraMode) -> Unit = {}
+    onSetGlobalAllFollowMode: (FollowCameraMode) -> Unit = {},
+    onSelectRecordingMode: (RecordingMode) -> Unit = {},
+    onSelectRecordingFps: (RecordingFps) -> Unit = {},
+    onStartRecording: () -> Unit = {},
+    onStopOrCancelRecording: () -> Unit = {}
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Minimalist Top Bar — STRICTLY 3 BUTTONS ONLY
@@ -116,6 +121,25 @@ fun FullscreenCameraPreviewOverlay(
                 label = "Camera Angle",
                 active = state.previewOverlayTab == CameraSheetTab.ANGLE,
                 onClick = { onToggleTab(CameraSheetTab.ANGLE) }
+            )
+        }
+
+        // Floating bottom recording pill when overlay sheet is closed
+        AnimatedVisibility(
+            visible = state.previewOverlayTab == null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = 18.dp, start = 14.dp, end = 14.dp)
+        ) {
+            FullscreenRecordingPill(
+                recording = state.recording,
+                onSelectMode = onSelectRecordingMode,
+                onSelectFps = onSelectRecordingFps,
+                onStartRecording = onStartRecording,
+                onStopOrCancel = onStopOrCancelRecording
             )
         }
 

@@ -105,6 +105,20 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
     private var tdsBlurLoc = -1
     private var tdsUvScaleLoc = -1
     private var tdsUvOffsetLoc = -1
+    private var shadowBlurProgram = 0
+    private var sbSourceLoc = -1
+    private var sbDirLoc = -1
+    private var sbSigmaLoc = -1
+    private var sbPadLoc = -1
+    private var sbExtractLoc = -1
+    private var sbFboA = 0
+    private var sbTexA = 0
+    private var sbFboB = 0
+    private var sbTexB = 0
+    private var sbQuadVbo = 0
+    private var lastShadowBlurKey = ""
+    private val prevFboBuf = IntArray(1)
+    private val prevViewportBuf = IntArray(4)
     private val tempShadowMat = FloatArray(16)
     private val tempShadowProj = FloatArray(16)
     private val tempShadowColor = FloatArray(4)
@@ -267,6 +281,13 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         tdsBlurLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uBlur")
         tdsUvScaleLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uUvScale")
         tdsUvOffsetLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uUvOffset")
+        shadowBlurProgram = StudioShaders.linkProgram(StudioShaders.SHADOW_BLUR_VERTEX, StudioShaders.SHADOW_BLUR_FRAGMENT)
+        sbSourceLoc = GLES30.glGetUniformLocation(shadowBlurProgram, "uSource")
+        sbDirLoc = GLES30.glGetUniformLocation(shadowBlurProgram, "uDirection")
+        sbSigmaLoc = GLES30.glGetUniformLocation(shadowBlurProgram, "uSigma")
+        sbPadLoc = GLES30.glGetUniformLocation(shadowBlurProgram, "uPad")
+        sbExtractLoc = GLES30.glGetUniformLocation(shadowBlurProgram, "uExtractAlpha")
+        sbFboA = 0; sbTexA = 0; sbFboB = 0; sbTexB = 0; sbQuadVbo = 0; lastShadowBlurKey = ""
 
         litProgram = StudioShaders.linkProgram(StudioShaders.LIT_VERTEX, StudioShaders.LIT_FRAGMENT)
         litUniforms = LitUniforms(litProgram)
@@ -695,6 +716,102 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         }
     }
 
+    private fun ensureShadowBlurResources(): Boolean {
+        if (sbFboA != 0 && sbFboB != 0 && sbTexA != 0 && sbTexB != 0 && sbQuadVbo != 0) return true
+        val size = 256
+        val fbos = IntArray(2)
+        val texs = IntArray(2)
+        GLES30.glGenFramebuffers(2, fbos, 0)
+        GLES30.glGenTextures(2, texs, 0)
+        for (i in 0 until 2) {
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texs[i])
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, size, size, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbos[i])
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texs[i], 0)
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        sbFboA = fbos[0]; sbTexA = texs[0]
+        sbFboB = fbos[1]; sbTexB = texs[1]
+
+        val quad = floatArrayOf(
+            // x, y, u, v
+            -1f, -1f, 0f, 0f,
+             1f, -1f, 1f, 0f,
+            -1f,  1f, 0f, 1f,
+             1f,  1f, 1f, 1f
+        )
+        val buf = java.nio.ByteBuffer.allocateDirect(quad.size * 4)
+            .order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+        buf.put(quad).position(0)
+        val vbos = IntArray(1)
+        GLES30.glGenBuffers(1, vbos, 0)
+        sbQuadVbo = vbos[0]
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, sbQuadVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, quad.size * 4, buf, GLES30.GL_STATIC_DRAW)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        return true
+    }
+
+    private fun getBlurredShadowTexture(srcTexId: Int, texKey: String, blurNorm: Float, hardnessNorm: Float, pad: Float): Int {
+        if (shadowBlurProgram == 0 || !ensureShadowBlurResources()) return srcTexId
+        val sigma = (blurNorm * 14.5f * (1f - hardnessNorm * 0.72f)).coerceIn(0f, 14.5f)
+        val cacheKey = "${texKey}_${(sigma * 10f).toInt()}_${(pad * 100f).toInt()}"
+        if (cacheKey == lastShadowBlurKey) return sbTexB
+        lastShadowBlurKey = cacheKey
+
+        val size = 256
+        GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, prevFboBuf, 0)
+        GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, prevViewportBuf, 0)
+
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
+        GLES30.glViewport(0, 0, size, size)
+        GLES30.glUseProgram(shadowBlurProgram)
+        GLES30.glUniform1f(sbSigmaLoc, sigma)
+        GLES30.glUniform1f(sbPadLoc, pad)
+        GLES30.glUniform1i(sbSourceLoc, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, sbQuadVbo)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 4 * 4, 0)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, 4 * 4, 2 * 4)
+
+        // Pass 1: Extract padded alpha & horizontal Gaussian blur -> sbFboA
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, sbFboA)
+        GLES30.glClearColor(0f, 0f, 0f, 0f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, srcTexId)
+        GLES30.glUniform1i(sbExtractLoc, 1)
+        GLES30.glUniform2f(sbDirLoc, 1f / size.toFloat(), 0f)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        // Pass 2: Vertical Gaussian blur -> sbFboB
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, sbFboB)
+        GLES30.glClearColor(0f, 0f, 0f, 0f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, sbTexA)
+        GLES30.glUniform1i(sbExtractLoc, 0)
+        GLES30.glUniform2f(sbDirLoc, 0f, 1f / size.toFloat())
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        GLES30.glDisableVertexAttribArray(0)
+        GLES30.glDisableVertexAttribArray(1)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+
+        // Restore exact previous FBO (screen or dofFbo) and viewport
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, prevFboBuf[0])
+        GLES30.glViewport(prevViewportBuf[0], prevViewportBuf[1], prevViewportBuf[2], prevViewportBuf[3])
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        return sbTexB
+    }
+
     private fun drawThreeDShadowForObject(
         obj: SceneObject,
         cam: ComputedCamera,
@@ -706,7 +823,6 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         val mesh = AssetRegistry.meshes[mKey] ?: return
         val gpu = ensureGpuMesh(mKey, mesh)
 
-        // Ensure reusable unit ground-shadow quad exists for silky-smooth 3D mesh contact shadows
         val quadKey = "__tz_soft_shadow_quad__"
         val quadMesh = AssetRegistry.meshes[quadKey] ?: MeshFactory.createPlane(1.0f).also {
             AssetRegistry.meshes[quadKey] = it
@@ -756,6 +872,10 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         val texKey = obj.textureKey ?: mesh.textureKey
         val gpuTexId = if (texKey != null) ensureGpuTexture(texKey, repeat = false) else 0
         val useTex = (obj.type == ObjectType.IMAGE_2D && gpuTexId != 0)
+        val pad = 0.22f
+        val blurredTexId = if (useTex) {
+            getBlurredShadowTexture(gpuTexId, texKey ?: obj.id, blurNorm, hardnessNorm, pad)
+        } else 0
 
         GLES30.glUseProgram(threeDShadowProgram)
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -770,18 +890,13 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         GLES30.glUniform1f(tdsBlurLoc, blurNorm)
 
         if (useTex) {
-            // Single-pass GPU Vogel-disk blurred shadow on padded ground-projected 2D image quad
+            // Single quad draw sampling our cached 2-pass separable Gaussian blurred FBO (silky-smooth, 0 banding!)
             buildModelMatrix(obj, cam, tempModel)
-            val pad = (blurNorm * 0.22f * (1f - hardnessNorm * 0.5f)).coerceIn(0f, 0.24f)
-            val padScale = 1f + pad * 2f
-            val uvScale = 1f + pad * 2f
-            val uvOffset = -pad
-
-            // Expand UV sampling slightly outward so blurred shadow never clips at quad border
-            GLES30.glUniform2f(tdsUvScaleLoc, uvScale, uvScale)
-            GLES30.glUniform2f(tdsUvOffsetLoc, uvOffset, uvOffset)
+            val padScale = 1f / (1f - 2f * pad)
+            GLES30.glUniform2f(tdsUvScaleLoc, 1f, 1f)
+            GLES30.glUniform2f(tdsUvOffsetLoc, 0f, 0f)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, gpuTexId)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, blurredTexId)
             GLES30.glUniform1i(tdsTexLoc, 0)
             GLES30.glUniform1i(tdsUseTexLoc, 1)
 
@@ -805,7 +920,6 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
             GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, gpu.ebo)
             GLES30.glDrawElements(GLES30.GL_TRIANGLES, gpu.indexCount, GLES30.GL_UNSIGNED_INT, 0)
         } else {
-            // Single-pass smooth radial Gaussian ground shadow for 3D meshes (zero dark ghost stacking!)
             val quadGpu = ensureGpuMesh(quadKey, quadMesh)
             GLES30.glUniform1i(tdsUseTexLoc, 0)
             GLES30.glUniform2f(tdsUvScaleLoc, 1f, 1f)
@@ -1729,9 +1843,10 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
     }
 
     private fun releaseDofFbo() {
-        if (dofFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(dofFbo), 0)
-        if (dofColorTex != 0) GLES30.glDeleteTextures(1, intArrayOf(dofColorTex), 0)
-        if (dofDepthTex != 0) GLES30.glDeleteTextures(1, intArrayOf(dofDepthTex), 0)
+        val h = IntArray(1)
+        if (dofFbo != 0) { h[0] = dofFbo; GLES30.glDeleteFramebuffers(1, h, 0) }
+        if (dofColorTex != 0) { h[0] = dofColorTex; GLES30.glDeleteTextures(1, h, 0) }
+        if (dofDepthTex != 0) { h[0] = dofDepthTex; GLES30.glDeleteTextures(1, h, 0) }
         dofFbo = 0
         dofColorTex = 0
         dofDepthTex = 0
@@ -1739,9 +1854,21 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         dofFboH = 0
     }
 
+    private fun deleteProgramSafe(program: Int): Int {
+        if (program != 0) GLES30.glDeleteProgram(program)
+        return 0
+    }
+
     fun release() {
-        if (shadowFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(shadowFbo), 0)
-        if (shadowDepthTex != 0) GLES30.glDeleteTextures(1, intArrayOf(shadowDepthTex), 0)
+        val h = IntArray(1)
+        if (shadowFbo != 0) { h[0] = shadowFbo; GLES30.glDeleteFramebuffers(1, h, 0); shadowFbo = 0 }
+        if (sbFboA != 0) { h[0] = sbFboA; GLES30.glDeleteFramebuffers(1, h, 0) }
+        if (sbFboB != 0) { h[0] = sbFboB; GLES30.glDeleteFramebuffers(1, h, 0) }
+        if (sbTexA != 0) { h[0] = sbTexA; GLES30.glDeleteTextures(1, h, 0) }
+        if (sbTexB != 0) { h[0] = sbTexB; GLES30.glDeleteTextures(1, h, 0) }
+        if (sbQuadVbo != 0) { h[0] = sbQuadVbo; GLES30.glDeleteBuffers(1, h, 0) }
+        sbFboA = 0; sbFboB = 0; sbTexA = 0; sbTexB = 0; sbQuadVbo = 0; lastShadowBlurKey = ""
+        if (shadowDepthTex != 0) { h[0] = shadowDepthTex; GLES30.glDeleteTextures(1, h, 0); shadowDepthTex = 0 }
         if (gridVbo != 0 || dynamicLineVbo != 0 || spaceQuadVbo != 0 || ringVbo != 0) {
             GLES30.glDeleteBuffers(4, intArrayOf(gridVbo, dynamicLineVbo, spaceQuadVbo, ringVbo), 0)
             gridVbo = 0
@@ -1750,14 +1877,27 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
             ringVbo = 0
         }
         releaseDofFbo()
+        val pair = IntArray(2)
         gpuMeshes.values.forEach {
-            GLES30.glDeleteBuffers(2, intArrayOf(it.vbo, it.ebo), 0)
+            pair[0] = it.vbo; pair[1] = it.ebo
+            GLES30.glDeleteBuffers(2, pair, 0)
         }
         gpuTextures.values.forEach {
-            GLES30.glDeleteTextures(1, intArrayOf(it), 0)
+            h[0] = it
+            GLES30.glDeleteTextures(1, h, 0)
         }
         gpuMeshes.clear()
         gpuTextures.clear()
         gpuTexturePremultiplied.clear()
+        shadowProgram = deleteProgramSafe(shadowProgram)
+        threeDShadowProgram = deleteProgramSafe(threeDShadowProgram)
+        shadowBlurProgram = deleteProgramSafe(shadowBlurProgram)
+        litProgram = deleteProgramSafe(litProgram)
+        gridProgram = deleteProgramSafe(gridProgram)
+        gizmoProgram = deleteProgramSafe(gizmoProgram)
+        spaceBgProgram = deleteProgramSafe(spaceBgProgram)
+        skyProgram = deleteProgramSafe(skyProgram)
+        naturalGroundProgram = deleteProgramSafe(naturalGroundProgram)
+        dofProgram = deleteProgramSafe(dofProgram)
     }
 }
