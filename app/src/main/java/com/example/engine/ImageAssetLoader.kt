@@ -16,7 +16,7 @@ data class LoadedImageAsset(
 )
 
 object ImageAssetLoader {
-    private const val MAX_GPU_TEXTURE_DIM = 4096
+    private const val MAX_GPU_TEXTURE_DIM = 2048
 
     fun loadHighResImage(context: Context, uri: Uri): LoadedImageAsset? {
         return try {
@@ -33,7 +33,7 @@ object ImageAssetLoader {
             val rawH = boundsOpts.outHeight
             if (rawW <= 0 || rawH <= 0) return null
 
-            // Preserve full native resolution up to safe 4096px GPU texture cap
+            // Preserve crisp resolution up to mobile-friendly 2048px GPU texture cap
             var sampleSize = 1
             while (rawW / sampleSize > MAX_GPU_TEXTURE_DIM || rawH / sampleSize > MAX_GPU_TEXTURE_DIM) {
                 sampleSize *= 2

@@ -181,8 +181,8 @@ object Raycaster {
         if (sLen < 2f) {
             return (deltaX - deltaY) * worldSensitivity
         }
-        val dotScreen = (deltaX * sx + deltaY * sy) / sLen
-        return dotScreen / max(18f, sLen)
+        val dotScreen = (deltaX.coerceIn(-80f, 80f) * sx + deltaY.coerceIn(-80f, 80f) * sy) / sLen
+        return (dotScreen / max(24f, sLen)).coerceIn(-2.5f, 2.5f)
     }
 
     fun projectToScreen(

@@ -40,13 +40,18 @@ import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +69,8 @@ import com.example.ui.theme.BtnFillStart
 import com.example.ui.theme.DividerColor
 import com.example.ui.theme.IconActive
 import com.example.ui.theme.IconDefault
+import com.example.ui.theme.StudioDanger
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextTitle
 
 @Composable
@@ -82,6 +89,8 @@ fun MenuSidePanel(
     onOpenCredits: () -> Unit = {},
     onResetWorkspace: () -> Unit
 ) {
+    var showResetConfirm by remember { mutableStateOf(false) }
+
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
             Box(
@@ -150,7 +159,7 @@ fun MenuSidePanel(
                     }
                 }
 
-                Text("Project & Assets", style = MaterialTheme.typography.titleSmall, color = IconActive)
+                StudioSectionHeader("Project & Assets")
 
                 MenuActionItem(
                     icon = Icons.AutoMirrored.Outlined.NoteAdd,
@@ -184,7 +193,7 @@ fun MenuSidePanel(
                 )
 
                 Spacer(modifier = Modifier.height(2.dp))
-                Text("Viewport & Grid", style = MaterialTheme.typography.titleSmall, color = IconActive)
+                StudioSectionHeader("Viewport & Grid")
 
                 StudioToggleRow(
                     title = "Scene Camera 3D Object",
@@ -234,7 +243,7 @@ fun MenuSidePanel(
                 }
 
                 Spacer(modifier = Modifier.height(2.dp))
-                Text("Render & Performance", style = MaterialTheme.typography.titleSmall, color = IconActive)
+                StudioSectionHeader("Render & Performance")
 
                 StudioToggleRow(
                     title = "2D Image Shadows",
@@ -256,7 +265,7 @@ fun MenuSidePanel(
                 )
 
                 Spacer(modifier = Modifier.height(2.dp))
-                Text("Workspace Utilities", style = MaterialTheme.typography.titleSmall, color = IconActive)
+                StudioSectionHeader("Workspace Utilities")
 
                 MenuActionItem(
                     icon = Icons.Outlined.Settings,
@@ -280,9 +289,45 @@ fun MenuSidePanel(
                     icon = Icons.Outlined.RestartAlt,
                     title = "Reset Workspace",
                     subtitle = "Restore default camera, lights & starter cube",
-                    onClick = onResetWorkspace
+                    onClick = { showResetConfirm = true }
                 )
             }
+        }
+        if (showResetConfirm) {
+            AlertDialog(
+                onDismissRequest = { showResetConfirm = false },
+                containerColor = BgHeader,
+                title = {
+                    Text(
+                        text = "Reset Workspace?",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextTitle
+                    )
+                },
+                text = {
+                    Text(
+                        text = "This will remove your current scene objects and restore the default camera, lighting, and starter cube. Are you sure you want to continue?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextMuted
+                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = { showResetConfirm = false }) {
+                        Text("Cancel", color = IconDefault)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showResetConfirm = false
+                            onClose()
+                            onResetWorkspace()
+                        }
+                    ) {
+                        Text("Reset", color = StudioDanger, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            )
         }
     }
 }

@@ -2,8 +2,11 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -25,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,24 +46,27 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BgHeader
 import com.example.ui.theme.BtnBorder
-import com.example.ui.theme.BtnFillStart
 import com.example.ui.theme.IconDefault
 import com.example.ui.theme.TextTitle
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @Composable
 fun SwipeableBottomSheet(
@@ -73,7 +78,10 @@ fun SwipeableBottomSheet(
 ) {
     val scope = rememberCoroutineScope()
     val offsetY = remember { Animatable(0f) }
-    val dismissThresholdPx = with(LocalDensity.current) { 100.dp.toPx() }
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val minDismissPx = with(density) { 88.dp.toPx() }
+    val dismissVelocityThreshold = with(density) { 680.dp.toPx() }
 
     LaunchedEffect(visible) {
         if (visible) {
@@ -82,10 +90,11 @@ fun SwipeableBottomSheet(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
+        // Lightweight scrim fade only (never fade the opaque sheet card over GL TextureView)
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(),
-            exit = fadeOut()
+            enter = fadeIn(animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 140, easing = FastOutLinearInEasing))
         ) {
             Box(
                 modifier = Modifier
@@ -99,22 +108,31 @@ fun SwipeableBottomSheet(
             )
         }
 
+        // Pure GPU-translated slide animation (zero alpha layer flicker over 3D viewport)
         AnimatedVisibility(
             visible = visible,
             enter = slideInVertically(
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                initialOffsetY = { it }
-            ) + fadeIn(),
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                initialOffsetY = { fullHeight -> fullHeight }
+            ),
             exit = slideOutVertically(
-                targetOffsetY = { it }
-            ) + fadeOut(),
+                animationSpec = tween(durationMillis = 175, easing = FastOutLinearInEasing),
+                targetOffsetY = { fullHeight -> fullHeight }
+            ),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Column(
                 modifier = Modifier
                     .widthIn(max = 600.dp)
                     .fillMaxWidth()
-                    .offset { IntOffset(0, offsetY.value.roundToInt().coerceAtLeast(0)) }
+                    .onSizeChanged { size ->
+                        if (size.height > 0) {
+                            sheetHeightPx = size.height.toFloat()
+                        }
+                    }
+                    .graphicsLayer {
+                        translationY = offsetY.value.coerceAtLeast(0f)
+                    }
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                     .background(BgHeader)
                     .border(
@@ -129,29 +147,59 @@ fun SwipeableBottomSheet(
                     )
                     .windowInsetsPadding(WindowInsets.navigationBars)
             ) {
-                // Swipe-to-dismiss header & drag handle
+                // Swipe-to-dismiss header & drag handle with velocity tracking
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .pointerInput(Unit) {
+                            val velocityTracker = VelocityTracker()
                             detectVerticalDragGestures(
+                                onDragStart = {
+                                    velocityTracker.resetTracking()
+                                    scope.launch { offsetY.stop() }
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    val next = (offsetY.value + dragAmount).coerceAtLeast(0f)
+                                    scope.launch { offsetY.snapTo(next) }
+                                },
                                 onDragEnd = {
+                                    val vy = velocityTracker.calculateVelocity().y
+                                    val dynamicThreshold = if (sheetHeightPx > 0f) {
+                                        (sheetHeightPx * 0.22f).coerceAtLeast(minDismissPx)
+                                    } else {
+                                        minDismissPx
+                                    }
+                                    val shouldDismiss = offsetY.value >= dynamicThreshold || vy >= dismissVelocityThreshold
                                     scope.launch {
-                                        if (offsetY.value >= dismissThresholdPx) {
-                                            offsetY.animateTo(800f, spring(stiffness = Spring.StiffnessMedium))
+                                        if (shouldDismiss) {
+                                            val targetOff = if (sheetHeightPx > 0f) sheetHeightPx + 40f else 1200f
+                                            offsetY.animateTo(
+                                                targetValue = targetOff,
+                                                animationSpec = tween(durationMillis = 150, easing = FastOutLinearInEasing)
+                                            )
                                             onDismiss()
                                         } else {
-                                            offsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                                            offsetY.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                )
+                                            )
                                         }
                                     }
                                 },
                                 onDragCancel = {
-                                    scope.launch { offsetY.animateTo(0f) }
-                                },
-                                onVerticalDrag = { _, dragAmount ->
                                     scope.launch {
-                                        val next = (offsetY.value + dragAmount).coerceAtLeast(0f)
-                                        offsetY.snapTo(next)
+                                        offsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
                                     }
                                 }
                             )

@@ -27,11 +27,11 @@ class ExampleRobolectricTest {
   @Test
   fun `reference palette colors match exact theme values`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
-    assertEquals(0xFF121214.toInt(), ContextCompat.getColor(context, R.color.bg_main))
-    assertEquals(0xFF131316.toInt(), ContextCompat.getColor(context, R.color.bg_viewport))
-    assertEquals(0xFF1A1B1F.toInt(), ContextCompat.getColor(context, R.color.bg_header))
-    assertEquals(0xFF2B2F42.toInt(), ContextCompat.getColor(context, R.color.grid_line))
-    assertEquals(0xFFE8E9EC.toInt(), ContextCompat.getColor(context, R.color.text_title))
+    assertEquals(0xFF121212.toInt(), ContextCompat.getColor(context, R.color.bg_main))
+    assertEquals(0xFF121212.toInt(), ContextCompat.getColor(context, R.color.bg_viewport))
+    assertEquals(0xFF1E1E1E.toInt(), ContextCompat.getColor(context, R.color.bg_header))
+    assertEquals(0xFF2B2E34.toInt(), ContextCompat.getColor(context, R.color.grid_line))
+    assertEquals(0xFFF2F2F4.toInt(), ContextCompat.getColor(context, R.color.text_title))
   }
 
   @Test
@@ -64,9 +64,9 @@ class ExampleRobolectricTest {
   @Test
   fun `3d space gradient and vignette colors match exact tokens`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
-    assertEquals(0xFF131316.toInt(), ContextCompat.getColor(context, R.color.space_bg))
-    assertEquals(0xFF121214.toInt(), ContextCompat.getColor(context, R.color.space_bg_top))
-    assertEquals(0xFF141418.toInt(), ContextCompat.getColor(context, R.color.space_bg_bottom))
+    assertEquals(0xFF121212.toInt(), ContextCompat.getColor(context, R.color.space_bg))
+    assertEquals(0xFF141416.toInt(), ContextCompat.getColor(context, R.color.space_bg_top))
+    assertEquals(0xFF18181B.toInt(), ContextCompat.getColor(context, R.color.space_bg_bottom))
     assertEquals(0x00000000, ContextCompat.getColor(context, R.color.space_vignette_start))
     assertEquals(0x33000000, ContextCompat.getColor(context, R.color.space_vignette_end))
   }

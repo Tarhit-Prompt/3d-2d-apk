@@ -8,12 +8,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val StudioDarkColorScheme = darkColorScheme(
-    primary = IconActive,
-    onPrimary = BgMain,
+    primary = TzAccentPrimary,
+    onPrimary = IconActive,
     primaryContainer = ToolActiveBg,
     onPrimaryContainer = TextTitle,
-    secondary = BtnFillStart,
-    onSecondary = TextTitle,
+    secondary = TzAccentBlue,
+    onSecondary = BgMain,
     background = BgMain,
     onBackground = TextTitle,
     surface = BgHeader,
@@ -21,7 +21,7 @@ private val StudioDarkColorScheme = darkColorScheme(
     surfaceVariant = BtnFillEnd,
     onSurfaceVariant = IconDefault,
     outline = DividerColor,
-    outlineVariant = BtnBorder,
+    outlineVariant = TzActivePillStroke,
     error = AxisRed,
     onError = TextTitle
 )

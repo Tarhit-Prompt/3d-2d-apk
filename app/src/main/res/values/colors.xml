@@ -1,46 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Background -->
-    <color name="bg_main">#121214</color>
-    <color name="bg_viewport">#131316</color>
-    <color name="bg_header">#1A1B1F</color>
-    <color name="divider">#2A2C31</color>
+    <!-- Background (TZ Photo Editor exact dark theme tokens) -->
+    <color name="bg_main">#121212</color>
+    <color name="bg_viewport">#121212</color>
+    <color name="bg_header">#1E1E1E</color>
+    <color name="divider">#37363B</color>
 
     <!-- 3D Space -->
-    <color name="space_bg">#131316</color>
-    <color name="space_bg_top">#121214</color>
-    <color name="space_bg_bottom">#141418</color>
+    <color name="space_bg">#121212</color>
+    <color name="space_bg_top">#141416</color>
+    <color name="space_bg_bottom">#18181B</color>
     <color name="space_vignette_start">#00000000</color>
     <color name="space_vignette_end">#33000000</color>
 
     <!-- Text -->
-    <color name="text_title">#E8E9EC</color>
-    <color name="text_muted">#5E616A</color>
+    <color name="text_title">#F2F2F4</color>
+    <color name="text_muted">#9A9AA2</color>
 
     <!-- Grid & Axis -->
-    <color name="grid_line">#2B2F42</color>
-    <color name="axis_x">#E5484D</color>
+    <color name="grid_line">#2B2E34</color>
+    <color name="axis_x">#FF4D4F</color>
     <color name="axis_y">#4ADE80</color>
-    <color name="axis_z">#4F7DF3</color>
+    <color name="axis_z">#4E8CFF</color>
 
     <!-- Icons -->
-    <color name="icon_default">#C4C6CC</color>
-    <color name="icon_active">#F2F3F5</color>
+    <color name="icon_default">#B0B0B8</color>
+    <color name="icon_active">#FFFFFF</color>
 
-    <!-- Buttons (natural, low-contrast) -->
-    <color name="btn_fill_start">#2E2F34</color>
-    <color name="btn_fill_end">#28292D</color>
-    <color name="btn_border">#383A40</color>
-    <color name="btn_pressed">#34363B</color>
+    <!-- Buttons (TZ elevated dark surface) -->
+    <color name="btn_fill_start">#262628</color>
+    <color name="btn_fill_end">#262628</color>
+    <color name="btn_border">#37363B</color>
+    <color name="btn_pressed">#3A3A40</color>
 
     <!-- Floating Buttons -->
-    <color name="fab_fill">#2A2B30</color>
-    <color name="fab_ring">#383A40</color>
+    <color name="fab_fill">#EB1E1E22</color>
+    <color name="fab_ring">#37363B</color>
 
     <!-- Bottom Toolbar -->
-    <color name="toolbar_bg">#1A1B1F</color>
-    <color name="toolbar_border">#2E3036</color>
-    <color name="tool_active_bg">#2E3036</color>
+    <color name="toolbar_bg">#18181B</color>
+    <color name="toolbar_border">#37363B</color>
+    <color name="tool_active_bg">#3A3A40</color>
+
+    <!-- TZ Accents -->
+    <color name="tz_accent_primary">#2F6BFF</color>
+    <color name="tz_accent_blue">#4E8CFF</color>
+    <color name="tz_active_pill_stroke">#8A8A94</color>
 
     <!-- Shadow & Highlight -->
     <color name="shadow_dark">#66000000</color>

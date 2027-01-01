@@ -145,7 +145,12 @@ class StudioViewModel : ViewModel() {
     }
 
     fun setCameraControlTarget(target: CameraControlTarget) {
-        _uiState.update { it.copy(cameraControlTarget = target) }
+        _uiState.update { s ->
+            s.copy(
+                cameraControlTarget = target,
+                sceneCameraSelected = if (target == CameraControlTarget.SCENE_CAMERA) false else s.sceneCameraSelected
+            )
+        }
     }
 
     fun toggleLayersPanel() {
@@ -331,6 +336,38 @@ class StudioViewModel : ViewModel() {
         }
     }
 
+    private fun computeScreenSpaceFreeMoveDelta(
+        targetPos: Vec3,
+        camEye: Vec3,
+        rig: CameraRigState,
+        dx: Float,
+        dy: Float,
+        viewH: Float
+    ): Vec3 {
+        val safeDx = dx.coerceIn(-80f, 80f)
+        val safeDy = dy.coerceIn(-80f, 80f)
+        val ox = targetPos.x - camEye.x
+        val oy = targetPos.y - camEye.y
+        val oz = targetPos.z - camEye.z
+        val distToCam = kotlin.math.sqrt(ox * ox + oy * oy + oz * oz).coerceIn(0.4f, 60f)
+        val halfFovTan = kotlin.math.tan(Math.toRadians(rig.fovDeg.coerceIn(12f, 110f) * 0.5)).toFloat()
+        val worldPerPx = (2f * distToCam * halfFovTan) / viewH.coerceAtLeast(320f)
+        val az = Math.toRadians(rig.azimuthDeg.toDouble())
+        val el = Math.toRadians(rig.elevationDeg.coerceIn(-86f, 86f).toDouble())
+        val rightX = cos(az).toFloat()
+        val rightZ = -sin(az).toFloat()
+        val sinEl = sin(el).toFloat()
+        val cosEl = cos(el).toFloat()
+        val upX = -sin(az).toFloat() * sinEl
+        val upY = cosEl
+        val upZ = -cos(az).toFloat() * sinEl
+        return Vec3(
+            x = (rightX * safeDx - upX * safeDy) * worldPerPx,
+            y = (-upY * safeDy) * worldPerPx,
+            z = (rightZ * safeDx - upZ * safeDy) * worldPerPx
+        )
+    }
+
     private fun cleanFloat(v: Float): Float = if (kotlin.math.abs(v) < 1e-5f) 0f else v
 
     private fun snapValue(v: Float, step: Float): Float {
@@ -483,12 +520,14 @@ class StudioViewModel : ViewModel() {
                             Raycaster.projectScreenDeltaToAxis(eye, Vec3(0f, 0f, 1f), dx, dy, viewW, viewH, vpMatrix, sens)
                         )
                         GizmoHandle.CENTER_FREE -> {
-                            val rig = s.editorCamera
-                            val az = Math.toRadians(rig.azimuthDeg.toDouble())
-                            val rightX = cos(az).toFloat()
-                            val rightZ = -sin(az).toFloat()
-                            val distScale = rig.distance.coerceAtLeast(1f) * 0.0018f
-                            Vec3(rightX * dx * distScale, -dy * distScale, rightZ * dx * distScale)
+                            computeScreenSpaceFreeMoveDelta(
+                                targetPos = eye,
+                                camEye = camEye,
+                                rig = s.editorCamera,
+                                dx = dx,
+                                dy = dy,
+                                viewH = viewH
+                            )
                         }
                         else -> Vec3()
                     }
@@ -557,12 +596,15 @@ class StudioViewModel : ViewModel() {
                         Raycaster.projectScreenDeltaToAxis(center, Vec3(0f, 0f, 1f), dx, dy, viewW, viewH, vpMatrix, sens)
                     )
                     GizmoHandle.CENTER_FREE -> {
-                        val rig = s.editorCamera
-                        val az = Math.toRadians(rig.azimuthDeg.toDouble())
-                        val rightX = cos(az).toFloat()
-                        val rightZ = -sin(az).toFloat()
-                        val distScale = rig.distance * 0.0018f
-                        Vec3(rightX * dx * distScale, -dy * distScale, rightZ * dx * distScale)
+                        val activeRig = if (s.cameraControlTarget == CameraControlTarget.SCENE_CAMERA) s.sceneCamera else s.editorCamera
+                        computeScreenSpaceFreeMoveDelta(
+                            targetPos = center,
+                            camEye = camEye,
+                            rig = activeRig,
+                            dx = dx,
+                            dy = dy,
+                            viewH = viewH
+                        )
                     }
                     else -> Vec3()
                 }
@@ -959,6 +1001,23 @@ class StudioViewModel : ViewModel() {
         }
     }
 
+    fun updateSelectedThreeDShadow(transform: (com.example.model.ThreeDShadowConfig) -> com.example.model.ThreeDShadowConfig) {
+        _uiState.update { s ->
+            if (s.selectedIds.isEmpty()) return@update s
+            s.copy(
+                objects = s.objects.map { obj ->
+                    if (obj.id in s.selectedIds && !s.isEffectivelyLocked(obj)) {
+                        obj.copy(threeDShadow = transform(obj.threeDShadow))
+                    } else obj
+                }
+            )
+        }
+    }
+
+    fun resetSelectedThreeDShadow() {
+        updateSelectedThreeDShadow { com.example.model.ThreeDShadowConfig() }
+    }
+
     fun setSelectedCastShadow(castShadow: Boolean) {
         _uiState.update { s ->
             if (s.selectedIds.isEmpty()) return@update s
@@ -1254,6 +1313,47 @@ class StudioViewModel : ViewModel() {
         updateCameraRig(forceSceneCam) {
             it.copy(focusDistance = if (focusDist <= 0.05f) 0f else focusDist.coerceIn(0.8f, 30.0f))
         }
+    }
+
+    fun focusActiveCameraOnSubject(forceSceneCam: Boolean = false) {
+        val s = _uiState.value
+        val useScene = forceSceneCam || s.cameraControlTarget == CameraControlTarget.SCENE_CAMERA || s.cameraPreviewFullscreen || s.activeSheet == ActiveSheet.CAMERA_PREVIEW
+        val selectedVisible = s.objects.filter { it.id in s.selectedIds && s.isEffectivelyVisible(it) }
+        val targetObj = selectedVisible.firstOrNull() ?: s.objects.firstOrNull { s.isEffectivelyVisible(it) }
+        val focusCenter = when {
+            selectedVisible.isNotEmpty() -> s.combinedSelectionCenter() ?: Vec3(0f, 0.5f, 0f)
+            targetObj != null -> targetObj.worldCenter()
+            else -> Vec3(0f, 0.5f, 0f)
+        }
+        val radius = when {
+            targetObj != null -> targetObj.worldRadius().coerceIn(0.45f, 12f)
+            else -> 1.0f
+        }
+        val currentRig = if (useScene) s.sceneCamera else s.editorCamera
+        val halfFovRad = Math.toRadians(currentRig.fovDeg.coerceIn(18f, 95f) * 0.5)
+        val sinHalf = kotlin.math.sin(halfFovRad).toFloat().coerceAtLeast(0.15f)
+        val idealDist = (radius / sinHalf * 1.45f).coerceIn(1.6f, 28f)
+        _uiState.update { curr ->
+            val rig = if (useScene) curr.sceneCamera else curr.editorCamera
+            val next = rig.copy(
+                panX = focusCenter.x,
+                panY = focusCenter.y,
+                panZ = focusCenter.z,
+                distance = idealDist,
+                focusDistance = 0f
+            )
+            if (useScene) {
+                curr.copy(sceneCamera = next, sceneCameraSelected = false)
+            } else {
+                curr.copy(editorCamera = next)
+            }
+        }
+        val label = when {
+            selectedVisible.size > 1 -> "${selectedVisible.size} selected subjects"
+            targetObj != null -> targetObj.name
+            else -> "scene center"
+        }
+        showStatus("Auto-focused on $label")
     }
 
     fun selectMovementPreset(preset: CameraMovementPreset) {

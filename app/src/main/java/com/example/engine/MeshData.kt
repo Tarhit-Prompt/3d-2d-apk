@@ -64,9 +64,17 @@ data class MeshData(
     }
 }
 
+data class CameraRigPart(
+    val key: String,
+    val mesh: MeshData,
+    val baseColor: FloatArray
+)
+
 object AssetRegistry {
     val meshes = ConcurrentHashMap<String, MeshData>()
     val bitmaps = ConcurrentHashMap<String, Bitmap>()
+    @Volatile
+    var cameraRigParts: List<CameraRigPart> = emptyList()
     @Volatile
     var version: Long = 1L
         private set

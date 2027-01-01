@@ -2,65 +2,73 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Background
-val BgMain = Color(0xFF121214)
-val BgViewport = Color(0xFF131316)
-val BgHeader = Color(0xFF1A1B1F)
-val DividerColor = Color(0xFF2A2C31)
+// Exact TZ Photo Editor Dark Theme Tokens (from ThemeManager.kt)
+val BgMain = Color(0xFF121212)            // workspaceBg
+val BgViewport = Color(0xFF121212)        // workspaceBg
+val BgHeader = Color(0xFF1E1E1E)          // headerBg / panelBg / sheetBg / cardBg
+val DividerColor = Color(0xFF37363B)      // dividerColor / borderColor / seekTrackColor
 
 // 3D Space
-val SpaceBg = Color(0xFF131316)
-val SpaceBgTop = Color(0xFF121214)
-val SpaceBgBottom = Color(0xFF141418)
+val SpaceBg = Color(0xFF121212)
+val SpaceBgTop = Color(0xFF141416)        // statusBarBg
+val SpaceBgBottom = Color(0xFF18181B)     // tabsBarBg
 val SpaceVignetteStart = Color(0x00000000)
 val SpaceVignetteEnd = Color(0x33000000)
 
 // Text
-val TextTitle = Color(0xFFE8E9EC)
-val TextMuted = Color(0xFF5E616A)
+val TextTitle = Color(0xFFF2F2F4)         // textPrimary
+val TextMuted = Color(0xFF9A9AA2)         // textSecondary
 
 // Grid & Axis
-val GridLine = Color(0xFF2B2F42)
-val AxisRed = Color(0xFFE5484D)
+val GridLine = Color(0xFF2B2E34)          // selectedStripBubble
+val AxisRed = Color(0xFFFF4D4F)           // dangerColor
 val AxisGreen = Color(0xFF4ADE80)
-val AxisBlue = Color(0xFF4F7DF3)
+val AxisBlue = Color(0xFF4E8CFF)          // accentBlue / tabActiveColor
 
 // Icons
-val IconDefault = Color(0xFFC4C6CC)
-val IconActive = Color(0xFFF2F3F5)
+val IconDefault = Color(0xFFB0B0B8)       // iconInactive
+val IconActive = Color(0xFFFFFFFF)        // iconActive
 
-// Buttons (natural, low-contrast)
-val BtnFillStart = Color(0xFF2E2F34)
-val BtnFillEnd = Color(0xFF28292D)
-val BtnBorder = Color(0xFF383A40)
-val BtnPressed = Color(0xFF34363B)
+// Buttons & Cards (TZ dark elevated tokens)
+val BtnFillStart = Color(0xFF262628)      // panelSecondaryBg / cardElevatedBg
+val BtnFillEnd = Color(0xFF262628)        // panelSecondaryBg / cardElevatedBg
+val BtnBorder = Color(0xFF37363B)         // borderColor
+val BtnPressed = Color(0xFF3A3A40)        // accentSoftBg
 
 // Floating Buttons
-val FabFill = Color(0xFF2A2B30)
-val FabRing = Color(0xFF383A40)
+val FabFill = Color(0xEB1E1E22)           // floatingBarBg
+val FabRing = Color(0xFF37363B)           // borderColor
 
 // Bottom Toolbar
-val ToolbarBg = Color(0xFF1A1B1F)
-val ToolbarBorder = Color(0xFF2E3036)
-val ToolActiveBg = Color(0xFF2E3036)
+val ToolbarBg = Color(0xFF18181B)         // tabsBarBg
+val ToolbarBorder = Color(0xFF37363B)     // headerDividerColor
+val ToolActiveBg = Color(0xFF3A3A40)      // accentSoftBg
+
+// TZ Accent Tokens
+val TzAccentPrimary = Color(0xFF2F6BFF)   // slider thumb / active track / primary accent
+val TzAccentBlue = Color(0xFF4E8CFF)      // slider value text / active tab accent
+val TzActivePillStroke = Color(0xFF8A8A94)
+val TzLayerRailBlue = Color(0xFF3B82F6)   // group tree connector rail
+val TzThumbBackdrop = Color(0xFF2B2E34)   // selectedStripBubble
 
 // Shadow & Highlight
 val ShadowDark = Color(0x66000000)
 val GlowWhite = Color(0x0AFFFFFF)
 val RippleOverlay = Color(0x14FFFFFF)
 
-// Semantic aliases aligned to reference palette (zero orange)
+// Semantic aliases aligned to TZ Photo Editor palette
 val StudioBackground = BgMain
 val StudioSurface = BgHeader
 val StudioSurfaceElevated = BtnFillEnd
 val StudioSurfaceCard = BtnFillStart
 val StudioSurfaceHighlight = BtnPressed
 val StudioBorder = DividerColor
-val StudioBorderBright = BtnBorder
+val StudioBorderBright = TzActivePillStroke
 
-val StudioAccent = IconActive
+val StudioAccent = TzAccentPrimary
+val StudioAccentBlue = TzAccentBlue
 val StudioAccentSoft = ToolActiveBg
-val StudioAccentBorder = BtnBorder
+val StudioAccentBorder = TzActivePillStroke
 
 val StudioTextPrimary = TextTitle
 val StudioTextSecondary = IconDefault

@@ -620,6 +620,7 @@ fun StudioScreen(viewModel: StudioViewModel) {
                 onSetDuration = { viewModel.setMovementDuration(it) },
                 onSelectMovementPreset = { viewModel.selectMovementPreset(it) },
                 onSetSubjectTracking = { viewModel.setSubjectTracking(it) },
+                onFocusSubject = { viewModel.focusActiveCameraOnSubject(forceSceneCam = true) },
                 onSetSelectedFollowMode = { viewModel.setSelectedFollowCameraMode(it) },
                 onSetGlobal2DFollowMode = { viewModel.setGlobal2DFollowCamera(it) },
                 onSetGlobalAllFollowMode = { viewModel.setGlobalAllFollowCamera(it) }
@@ -655,6 +656,7 @@ fun StudioScreen(viewModel: StudioViewModel) {
                     onSetDuration = { viewModel.setMovementDuration(it) },
                     onSelectMovementPreset = { viewModel.selectMovementPreset(it) },
                     onSetSubjectTracking = { viewModel.setSubjectTracking(it) },
+                    onFocusSubject = { viewModel.focusActiveCameraOnSubject() },
                     onSetSelectedFollowMode = { viewModel.setSelectedFollowCameraMode(it) },
                     onSetGlobal2DFollowMode = { viewModel.setGlobal2DFollowCamera(it) },
                     onSetGlobalAllFollowMode = { viewModel.setGlobalAllFollowCamera(it) }
@@ -697,6 +699,7 @@ fun StudioScreen(viewModel: StudioViewModel) {
                     onSelectMovementPreset = { viewModel.selectMovementPreset(it) },
                     onApplyAnglePreset = { viewModel.applyCameraAnglePreset(it, forceSceneCam = true) },
                     onUpdateSceneCamera = { viewModel.updateCameraRig(forceSceneCam = true, it) },
+                    onFocusSubject = { viewModel.focusActiveCameraOnSubject(forceSceneCam = true) },
                     onEnterFullscreenPreview = { viewModel.enterFullscreenPreview() }
                 )
 
@@ -726,6 +729,8 @@ fun StudioScreen(viewModel: StudioViewModel) {
             onSetSelectedOpacity = { viewModel.setSelectedLayersOpacity(it) },
             onSetSelectedColor = { viewModel.setSelectedLayersColor(it) },
             onSetSelectedCastShadow = { viewModel.setSelectedCastShadow(it) },
+            onUpdateThreeDShadow = { fn -> viewModel.updateSelectedThreeDShadow(fn) },
+            onResetThreeDShadow = { viewModel.resetSelectedThreeDShadow() },
             onSetSelectedFollowMode = { viewModel.setSelectedFollowCameraMode(it) },
             onRenameObject = { id, name -> viewModel.renameObject(id, name) },
             onMoveLayerUp = { viewModel.moveLayerUp(it) },

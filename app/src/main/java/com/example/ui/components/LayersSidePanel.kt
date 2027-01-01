@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -85,6 +88,8 @@ import com.example.model.LayerGroup
 import com.example.model.ObjectType
 import com.example.model.SceneObject
 import com.example.model.StudioUiState
+import com.example.model.ThreeDShadowConfig
+import com.example.model.ThreeDShadowPreset
 import com.example.model.Transform3D
 import com.example.model.Vec3
 import com.example.ui.theme.BgHeader
@@ -99,6 +104,9 @@ import com.example.ui.theme.StudioDanger
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextTitle
 import com.example.ui.theme.ToolActiveBg
+import com.example.ui.theme.TzAccentBlue
+import com.example.ui.theme.TzAccentPrimary
+import com.example.ui.theme.TzActivePillStroke
 
 private enum class LayerFilterTab(val label: String) {
     ALL("All"),
@@ -109,7 +117,8 @@ private enum class LayerFilterTab(val label: String) {
 private enum class InspectorTab(val label: String) {
     POS("Pos"),
     ROT("Rot"),
-    SCALE("Scale")
+    SCALE("Scale"),
+    SHADOW_3D("3D Shadow")
 }
 
 private data class RenameTarget(
@@ -166,7 +175,9 @@ fun LayersSidePanel(
     onCommitTransform: () -> Unit = {},
     onResetTransform: () -> Unit,
     onSnapToGround: () -> Unit,
-    onSnapToGrid: () -> Unit = {}
+    onSnapToGrid: () -> Unit = {},
+    onUpdateThreeDShadow: ((ThreeDShadowConfig) -> ThreeDShadowConfig) -> Unit = {},
+    onResetThreeDShadow: () -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var filterTab by remember { mutableStateOf(LayerFilterTab.ALL) }
@@ -372,9 +383,9 @@ fun LayersSidePanel(
                             enabled = primarySelected != null,
                             valueRange = 0f..1f,
                             colors = SliderDefaults.colors(
-                                thumbColor = IconActive,
-                                activeTrackColor = IconDefault,
-                                inactiveTrackColor = BtnFillStart,
+                                thumbColor = TzAccentPrimary,
+                                activeTrackColor = TzAccentPrimary,
+                                inactiveTrackColor = DividerColor,
                                 disabledThumbColor = TextMuted,
                                 disabledActiveTrackColor = DividerColor
                             ),
@@ -384,8 +395,8 @@ fun LayersSidePanel(
                         )
                         Text(
                             text = "${(activeOpacity * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (primarySelected != null) TextTitle else TextMuted
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (primarySelected != null) TzAccentBlue else TextMuted
                         )
                     }
 
@@ -538,7 +549,9 @@ fun LayersSidePanel(
                         onCommitTransform = onCommitTransform,
                         onResetTransform = onResetTransform,
                         onSnapToGround = onSnapToGround,
-                        onSnapToGrid = onSnapToGrid
+                        onSnapToGrid = onSnapToGrid,
+                        onUpdateThreeDShadow = onUpdateThreeDShadow,
+                        onResetThreeDShadow = onResetThreeDShadow
                     )
                 }
 
@@ -938,7 +951,9 @@ private fun TransformInspectorCard(
     onCommitTransform: () -> Unit,
     onResetTransform: () -> Unit,
     onSnapToGround: () -> Unit,
-    onSnapToGrid: () -> Unit
+    onSnapToGrid: () -> Unit,
+    onUpdateThreeDShadow: ((ThreeDShadowConfig) -> ThreeDShadowConfig) -> Unit,
+    onResetThreeDShadow: () -> Unit
 ) {
     val t = obj.transform
     var activeTab by remember { mutableStateOf(InspectorTab.POS) }
@@ -1071,7 +1086,7 @@ private fun TransformInspectorCard(
                         .weight(1f)
                         .clip(RoundedCornerShape(7.dp))
                         .background(if (active) ToolActiveBg else BgMain.copy(alpha = 0.5f))
-                        .border(1.dp, if (active) IconDefault else DividerColor, RoundedCornerShape(7.dp))
+                        .border(1.dp, if (active) TzActivePillStroke else DividerColor, RoundedCornerShape(7.dp))
                         .clickable { activeTab = tab }
                         .padding(vertical = 4.dp),
                     contentAlignment = Alignment.Center
@@ -1122,6 +1137,170 @@ private fun TransformInspectorCard(
                     onUpdateTransform(t.copy(scale = t.scale.copy(y = it)))
                 }
             }
+
+            InspectorTab.SHADOW_3D -> {
+                val cfg = obj.threeDShadow
+                val shadowSwatches = listOf(0xFF000000L, 0xFF1E293BL, 0xFF1E3A8AL, 0xFF4C1D95L, 0xFF7F1D1DL)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MiniChipButton(
+                            label = if (cfg.enabled) "3D Shadow: ON" else "3D Shadow: OFF",
+                            active = cfg.enabled,
+                            onClick = { onUpdateThreeDShadow { it.copy(enabled = !it.enabled) } }
+                        )
+                        MiniChipButton(
+                            label = "Reset",
+                            active = false,
+                            onClick = onResetThreeDShadow
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ThreeDShadowPreset.entries.forEach { preset ->
+                            val selected = cfg.preset == preset
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (selected) ToolActiveBg else BgMain.copy(alpha = 0.5f))
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (selected) TzActivePillStroke else DividerColor,
+                                        shape = RoundedCornerShape(7.dp)
+                                    )
+                                    .clickable { onUpdateThreeDShadow { it.copy(preset = preset, enabled = true) } }
+                                    .padding(vertical = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) IconActive else IconDefault,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MiniChipButton(
+                            label = if (cfg.autoColor) "Color: Auto" else "Auto",
+                            active = cfg.autoColor,
+                            onClick = { onUpdateThreeDShadow { it.copy(autoColor = true) } }
+                        )
+                        shadowSwatches.forEach { argb ->
+                            val picked = !cfg.autoColor && cfg.manualColorArgb == argb
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(argb.toInt()))
+                                    .border(
+                                        width = if (picked) 2.dp else 1.dp,
+                                        color = if (picked) TzAccentBlue else DividerColor,
+                                        shape = CircleShape
+                                    )
+                                    .clickable {
+                                        onUpdateThreeDShadow { it.copy(autoColor = false, manualColorArgb = argb, enabled = true) }
+                                    }
+                            )
+                        }
+                    }
+
+                    StudioSliderRow(
+                        label = "Opacity",
+                        value = cfg.opacity * 100f,
+                        valueRange = 0f..100f,
+                        valueLabel = "${(cfg.opacity * 100f).toInt()}%",
+                        step = 5f,
+                        onValueChange = { v -> onUpdateThreeDShadow { it.copy(opacity = (v / 100f).coerceIn(0f, 1f), enabled = true) } }
+                    )
+                    StudioSliderRow(
+                        label = "Stretch",
+                        value = cfg.stretch * 100f,
+                        valueRange = 15f..350f,
+                        valueLabel = "${(cfg.stretch * 100f).toInt()}%",
+                        step = 10f,
+                        onValueChange = { v -> onUpdateThreeDShadow { it.copy(stretch = (v / 100f).coerceIn(0.15f, 3.5f), enabled = true) } }
+                    )
+                    StudioSliderRow(
+                        label = "Expand",
+                        value = cfg.expand * 100f,
+                        valueRange = 0f..200f,
+                        valueLabel = "${(cfg.expand * 100f).toInt()}%",
+                        step = 10f,
+                        onValueChange = { v -> onUpdateThreeDShadow { it.copy(expand = (v / 100f).coerceIn(0f, 2.0f), enabled = true) } }
+                    )
+                    StudioSliderRow(
+                        label = "Hardness",
+                        value = cfg.hardness * 100f,
+                        valueRange = 0f..100f,
+                        valueLabel = "${(cfg.hardness * 100f).toInt()}%",
+                        step = 5f,
+                        onValueChange = { v -> onUpdateThreeDShadow { it.copy(hardness = (v / 100f).coerceIn(0f, 1f), enabled = true) } }
+                    )
+                    StudioSliderRow(
+                        label = "Blur",
+                        value = cfg.blur,
+                        valueRange = 0f..100f,
+                        valueLabel = "${cfg.blur.toInt()}",
+                        step = 5f,
+                        onValueChange = { v -> onUpdateThreeDShadow { it.copy(blur = v.coerceIn(0f, 100f), enabled = true) } }
+                    )
+                    StudioSliderRow(
+                        label = "Angle",
+                        value = cfg.angleDeg,
+                        valueRange = 0f..360f,
+                        valueLabel = "${cfg.angleDeg.toInt()}°",
+                        step = 5f,
+                        onValueChange = { v -> onUpdateThreeDShadow { it.copy(angleDeg = v.coerceIn(0f, 360f), enabled = true) } }
+                    )
+                    StudioSliderRow(
+                        label = "Distance",
+                        value = cfg.distance,
+                        valueRange = 0f..700f,
+                        valueLabel = "${cfg.distance.toInt()}px",
+                        step = 15f,
+                        onValueChange = { v -> onUpdateThreeDShadow { it.copy(distance = v.coerceIn(0f, 700f), enabled = true) } }
+                    )
+                    StudioSliderRow(
+                        label = "Offset X",
+                        value = cfg.offsetX,
+                        valueRange = -500f..500f,
+                        valueLabel = "${cfg.offsetX.toInt()}px",
+                        step = 15f,
+                        onValueChange = { v -> onUpdateThreeDShadow { it.copy(offsetX = v.coerceIn(-500f, 500f), enabled = true) } }
+                    )
+                    StudioSliderRow(
+                        label = "Offset Y",
+                        value = cfg.offsetY,
+                        valueRange = -500f..500f,
+                        valueLabel = "${cfg.offsetY.toInt()}px",
+                        step = 15f,
+                        onValueChange = { v -> onUpdateThreeDShadow { it.copy(offsetY = v.coerceIn(-500f, 500f), enabled = true) } }
+                    )
+                }
+            }
         }
     }
 }
@@ -1152,9 +1331,9 @@ private fun CompactAxisSlider(
             onValueChangeFinished = onValueChangeFinished,
             valueRange = range,
             colors = SliderDefaults.colors(
-                thumbColor = IconActive,
-                activeTrackColor = IconDefault,
-                inactiveTrackColor = BtnFillStart
+                thumbColor = TzAccentPrimary,
+                activeTrackColor = TzAccentPrimary,
+                inactiveTrackColor = DividerColor
             ),
             modifier = Modifier
                 .weight(1f)
@@ -1162,8 +1341,8 @@ private fun CompactAxisSlider(
         )
         Text(
             text = readout,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = TextTitle,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+            color = TzAccentBlue,
             modifier = Modifier.width(42.dp)
         )
     }

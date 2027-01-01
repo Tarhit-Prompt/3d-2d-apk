@@ -21,6 +21,200 @@ data class ImportedModelResult(
 )
 
 object ModelImporter {
+    private const val MAX_GLB_TEXTURE_DIM = 2048
+
+    fun loadCameraRigFromAssets(context: Context, assetName: String = "video_camera.glb"): Boolean {
+        return try {
+            val bytes = context.assets.open(assetName).use { it.readBytes() }
+            val parts = parseGlbPartsWithColors(bytes)
+            if (parts.isEmpty()) return false
+
+            // Compute unified bounding box across all sub-parts so materials stay perfectly aligned
+            var minX = Float.POSITIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            var minZ = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            var maxZ = Float.NEGATIVE_INFINITY
+            for ((mesh, _) in parts) {
+                val p = mesh.positions
+                var i = 0
+                while (i < p.size) {
+                    minX = min(minX, p[i]); maxX = max(maxX, p[i])
+                    minY = min(minY, p[i + 1]); maxY = max(maxY, p[i + 1])
+                    minZ = min(minZ, p[i + 2]); maxZ = max(maxZ, p[i + 2])
+                    i += 3
+                }
+            }
+            val cx = (minX + maxX) * 0.5f
+            val cy = (minY + maxY) * 0.5f
+            val cz = (minZ + maxZ) * 0.5f
+            val maxSpan = max(0.001f, max(maxX - minX, max(maxY - minY, maxZ - minZ)))
+            val scale = 0.95f / maxSpan
+
+            val rigParts = parts.mapIndexed { idx, (mesh, color) ->
+                val pos = mesh.positions.copyOf()
+                var i = 0
+                while (i < pos.size) {
+                    pos[i] = (pos[i] - cx) * scale
+                    pos[i + 1] = (pos[i + 1] - cy) * scale
+                    pos[i + 2] = (pos[i + 2] - cz) * scale
+                    i += 3
+                }
+                val scaledMesh = mesh.copy(
+                    positions = pos,
+                    minBounds = Vec3((minX - cx) * scale, (minY - cy) * scale, (minZ - cz) * scale),
+                    maxBounds = Vec3((maxX - cx) * scale, (maxY - cy) * scale, (maxZ - cz) * scale)
+                )
+                CameraRigPart(
+                    key = "camera_rig_glb_part_$idx",
+                    mesh = scaledMesh,
+                    baseColor = color
+                )
+            }
+            AssetRegistry.cameraRigParts = rigParts
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun parseGlbPartsWithColors(bytes: ByteArray): List<Pair<MeshData, FloatArray>> {
+        if (bytes.size < 20) return emptyList()
+        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        if (bb.getInt(0) != 0x46546C67) return emptyList()
+        val totalLen = bb.getInt(8).coerceAtMost(bytes.size)
+
+        var offset = 12
+        var jsonStr: String? = null
+        var binChunk: ByteArray? = null
+        while (offset + 8 <= totalLen) {
+            val chunkLen = bb.getInt(offset)
+            val chunkType = bb.getInt(offset + 4)
+            offset += 8
+            if (chunkLen < 0 || offset + chunkLen > bytes.size) break
+            when (chunkType) {
+                0x4E4F534A -> jsonStr = String(bytes, offset, chunkLen, Charsets.UTF_8)
+                0x004E4942 -> binChunk = bytes.copyOfRange(offset, offset + chunkLen)
+            }
+            offset += chunkLen
+        }
+        val json = jsonStr ?: return emptyList()
+        val root = JSONObject(json)
+        val buffers = if (binChunk != null) listOf(binChunk) else emptyList()
+        val bufferViews = root.optJSONArray("bufferViews") ?: return emptyList()
+        val accessors = root.optJSONArray("accessors") ?: return emptyList()
+        val meshesArr = root.optJSONArray("meshes") ?: return emptyList()
+        val materialsArr = root.optJSONArray("materials")
+
+        // Extract optional embedded baseColor texture (used by textured GLB camera rigs like video_camera_v2.glb)
+        var embeddedTexKey: String? = null
+        val imagesArr = root.optJSONArray("images")
+        if (imagesArr != null && imagesArr.length() > 0) {
+            val imgObj = imagesArr.getJSONObject(0)
+            val imgBytes: ByteArray? = when {
+                imgObj.has("uri") && imgObj.optString("uri").startsWith("data:") ->
+                    decodeDataUri(imgObj.getString("uri"))
+                imgObj.has("bufferView") && binChunk != null -> {
+                    val bv = bufferViews.getJSONObject(imgObj.getInt("bufferView"))
+                    val bOffset = bv.optInt("byteOffset", 0)
+                    val bLen = bv.optInt("byteLength", 0)
+                    if (bOffset >= 0 && bLen > 0 && bOffset + bLen <= binChunk.size) {
+                        binChunk.copyOfRange(bOffset, bOffset + bLen)
+                    } else null
+                }
+                else -> null
+            }
+            if (imgBytes != null) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(imgBytes, 0, imgBytes.size, bounds)
+                var sampleSize = 1
+                while (bounds.outWidth / sampleSize > MAX_GLB_TEXTURE_DIM ||
+                    bounds.outHeight / sampleSize > MAX_GLB_TEXTURE_DIM
+                ) {
+                    sampleSize *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                    inScaled = false
+                    inPremultiplied = true
+                }
+                val bmp = BitmapFactory.decodeByteArray(imgBytes, 0, imgBytes.size, decodeOpts)
+                if (bmp != null) {
+                    val key = "camera_rig_glb_tex_${System.nanoTime()}"
+                    AssetRegistry.putBitmap(key, bmp)
+                    embeddedTexKey = key
+                }
+            }
+        }
+
+        val result = ArrayList<Pair<MeshData, FloatArray>>()
+        for (m in 0 until meshesArr.length()) {
+            val prims = meshesArr.getJSONObject(m).optJSONArray("primitives") ?: continue
+            for (pIdx in 0 until prims.length()) {
+                val prim = prims.getJSONObject(pIdx)
+                if (prim.optInt("mode", 4) != 4) continue
+                val attrs = prim.optJSONObject("attributes") ?: continue
+                val posAccIdx = attrs.optInt("POSITION", -1)
+                if (posAccIdx < 0) continue
+
+                val pos = readFloatAccessor(posAccIdx, 3, buffers, bufferViews, accessors) ?: continue
+                val vCount = pos.size / 3
+                val norm = if (attrs.has("NORMAL")) {
+                    readFloatAccessor(attrs.getInt("NORMAL"), 3, buffers, bufferViews, accessors)
+                        ?: FloatArray(vCount * 3)
+                } else FloatArray(vCount * 3)
+                val uv = if (attrs.has("TEXCOORD_0")) {
+                    readFloatAccessor(attrs.getInt("TEXCOORD_0"), 2, buffers, bufferViews, accessors)
+                        ?: FloatArray(vCount * 2)
+                } else FloatArray(vCount * 2)
+                val idx = if (prim.has("indices")) {
+                    readIntIndices(prim.getInt("indices"), buffers, bufferViews, accessors)
+                        ?: IntArray(vCount) { it }
+                } else IntArray(vCount) { it }
+                if (!attrs.has("NORMAL")) {
+                    recomputeNormals(pos, norm, idx)
+                }
+
+                // Use exact white tint when a baseColorTexture is bound so texture colors stay faithful
+                var r = if (embeddedTexKey != null) 1f else 0.25f
+                var g = if (embeddedTexKey != null) 1f else 0.27f
+                var b = if (embeddedTexKey != null) 1f else 0.30f
+                var a = 1f
+                var partTexKey: String? = null
+                val matIdx = prim.optInt("material", -1)
+                if (materialsArr != null && matIdx in 0 until materialsArr.length()) {
+                    val pbr = materialsArr.getJSONObject(matIdx).optJSONObject("pbrMetallicRoughness")
+                    if (pbr?.has("baseColorTexture") == true && embeddedTexKey != null) {
+                        partTexKey = embeddedTexKey
+                        r = 1f; g = 1f; b = 1f; a = 1f
+                    }
+                    val factor = pbr?.optJSONArray("baseColorFactor")
+                    if (factor != null && factor.length() >= 3) {
+                        r *= if (partTexKey != null) factor.optDouble(0, 1.0).toFloat().coerceIn(0f, 1f)
+                             else linearToDisplay(factor.optDouble(0, 0.25).toFloat())
+                        g *= if (partTexKey != null) factor.optDouble(1, 1.0).toFloat().coerceIn(0f, 1f)
+                             else linearToDisplay(factor.optDouble(1, 0.27).toFloat())
+                        b *= if (partTexKey != null) factor.optDouble(2, 1.0).toFloat().coerceIn(0f, 1f)
+                             else linearToDisplay(factor.optDouble(2, 0.30).toFloat())
+                        a = factor.optDouble(3, 1.0).toFloat().coerceIn(0f, 1f)
+                    }
+                } else if (embeddedTexKey != null) {
+                    partTexKey = embeddedTexKey
+                }
+                result.add(
+                    MeshData(pos, norm, uv, idx, Vec3(), Vec3(), partTexKey) to floatArrayOf(r, g, b, a)
+                )
+            }
+        }
+        return result
+    }
+
+    private fun linearToDisplay(c: Float): Float {
+        val clamped = c.coerceIn(0f, 1f)
+        return Math.pow(clamped.toDouble(), 1.0 / 2.2).toFloat().coerceIn(0f, 1f)
+    }
 
     fun importModel(
         context: Context,
@@ -247,7 +441,21 @@ object ModelImporter {
                 else -> null
             }
             if (imgBytes != null) {
-                val bmp = BitmapFactory.decodeByteArray(imgBytes, 0, imgBytes.size)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(imgBytes, 0, imgBytes.size, bounds)
+                var sampleSize = 1
+                while (bounds.outWidth / sampleSize > MAX_GLB_TEXTURE_DIM ||
+                    bounds.outHeight / sampleSize > MAX_GLB_TEXTURE_DIM
+                ) {
+                    sampleSize *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                    inScaled = false
+                    inPremultiplied = true
+                }
+                val bmp = BitmapFactory.decodeByteArray(imgBytes, 0, imgBytes.size, decodeOpts)
                 if (bmp != null) {
                     val key = "glb_tex_${System.nanoTime()}"
                     AssetRegistry.putBitmap(key, bmp)

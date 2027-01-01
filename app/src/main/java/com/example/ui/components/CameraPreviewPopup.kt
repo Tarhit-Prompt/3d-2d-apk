@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -59,6 +60,7 @@ fun CameraPreviewPopupContent(
     onSelectMovementPreset: (CameraMovementPreset) -> Unit,
     onApplyAnglePreset: (CameraAnglePreset) -> Unit,
     onUpdateSceneCamera: ((CameraRigState) -> CameraRigState) -> Unit,
+    onFocusSubject: () -> Unit = {},
     onEnterFullscreenPreview: () -> Unit
 ) {
     val latestState by rememberUpdatedState(state)
@@ -151,6 +153,19 @@ fun CameraPreviewPopupContent(
                 modifier = Modifier.height(42.dp)
             ) {
                 Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = TextTitle, modifier = Modifier.size(18.dp))
+            }
+
+            OutlinedButton(
+                onClick = onFocusSubject,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.height(42.dp).testTag("popup_btn_auto_focus")
+            ) {
+                Icon(
+                    Icons.Outlined.CenterFocusStrong,
+                    contentDescription = "Auto-Focus Subject",
+                    tint = IconActive,
+                    modifier = Modifier.size(18.dp)
+                )
             }
 
             Button(

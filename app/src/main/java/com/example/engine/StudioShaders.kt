@@ -704,6 +704,40 @@ void main() {
 }
 """
 
+
+    const val THREE_D_SHADOW_VERTEX = """#version 300 es
+layout(location = 0) in vec3 aPosition;
+layout(location = 2) in vec2 aTexCoord;
+uniform mat4 uMVP;
+out vec2 vTexCoord;
+void main() {
+    vTexCoord = aTexCoord;
+    gl_Position = uMVP * vec4(aPosition, 1.0);
+}
+"""
+
+    const val THREE_D_SHADOW_FRAGMENT = """#version 300 es
+precision mediump float;
+in vec2 vTexCoord;
+uniform vec4 uShadowColor;
+uniform int uUseTexture;
+uniform sampler2D uTexture;
+uniform float uHardness;
+out vec4 fragColor;
+void main() {
+    float mask = 1.0;
+    if (uUseTexture == 1) {
+        float a = texture(uTexture, vTexCoord).a;
+        if (a < 0.02) discard;
+        float edge = smoothstep(0.02, mix(0.65, 0.08, uHardness), a);
+        mask = edge;
+    }
+    float outAlpha = uShadowColor.a * mask;
+    if (outAlpha < 0.004) discard;
+    fragColor = vec4(uShadowColor.rgb, outAlpha);
+}
+"""
+
     fun linkProgram(vertexSrc: String, fragmentSrc: String): Int {
         val vs = compileShader(GLES30.GL_VERTEX_SHADER, vertexSrc)
         val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSrc)

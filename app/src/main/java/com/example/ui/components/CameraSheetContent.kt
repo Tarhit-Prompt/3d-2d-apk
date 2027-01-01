@@ -74,6 +74,7 @@ fun CameraSheetContent(
     onSetDuration: (Float) -> Unit,
     onSelectMovementPreset: (CameraMovementPreset) -> Unit,
     onSetSubjectTracking: (Boolean) -> Unit,
+    onFocusSubject: () -> Unit = {},
     onSetSelectedFollowMode: (FollowCameraMode) -> Unit = {},
     onSetGlobal2DFollowMode: (FollowCameraMode) -> Unit = {},
     onSetGlobalAllFollowMode: (FollowCameraMode) -> Unit = {}
@@ -108,6 +109,37 @@ fun CameraSheetContent(
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+
+        // One-tap Camera Auto-Focus button: frames & focuses the active camera on the subject
+        val focusTargetLabel = if (forceSceneCamTarget || state.cameraControlTarget == CameraControlTarget.SCENE_CAMERA) {
+            "Scene Camera"
+        } else {
+            "Viewport Camera"
+        }
+        Button(
+            onClick = onFocusSubject,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = ToolActiveBg,
+                contentColor = IconActive
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .border(1.dp, BtnBorder, RoundedCornerShape(12.dp))
+                .testTag("btn_auto_focus_subject")
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.CenterFocusStrong,
+                contentDescription = "Auto-Focus Subject",
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Auto-Focus Subject ($focusTargetLabel)",
+                style = MaterialTheme.typography.labelLarge
+            )
         }
 
         // Auto-Focus Mode (Follow Camera Subject Rotation for 2D Images & 3D Models)

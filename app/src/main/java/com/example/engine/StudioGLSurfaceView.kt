@@ -201,7 +201,8 @@ class StudioGLSurfaceView(
                 isMultiTouch = false
 
                 val cam = lastComputedCam
-                val camSelected = state.sceneCameraSelected && state.renderSettings.showSceneCameraObject
+                val lookingThroughSceneCam = state.cameraPreviewFullscreen || state.cameraControlTarget == CameraControlTarget.SCENE_CAMERA
+                val camSelected = !lookingThroughSceneCam && state.sceneCameraSelected && state.renderSettings.showSceneCameraObject
                 val gizmoCenter = if (camSelected) {
                     CameraMath.computeEye(
                         CameraMath.applyAnimation(state.sceneCamera, state.cameraAnimation, state.combinedSelectionCenter())
@@ -276,8 +277,8 @@ class StudioGLSurfaceView(
                         if (cam != null) {
                             listener.onGizmoDrag(
                                 activeGizmoHandle,
-                                dx,
-                                dy,
+                                dx.coerceIn(-80f, 80f),
+                                dy.coerceIn(-80f, 80f),
                                 width.toFloat(),
                                 height.toFloat(),
                                 cam.viewProjMatrix,
@@ -496,9 +497,15 @@ class StudioGLSurfaceView(
 
                     val curW = w.coerceAtLeast(1)
                     val curH = h.coerceAtLeast(1)
-                    val aspect = curW.toFloat() / curH.toFloat()
+                    val useSceneCam = state.cameraPreviewFullscreen || state.cameraControlTarget == CameraControlTarget.SCENE_CAMERA
+                    val renderTargetKey = if (useSceneCam) CameraControlTarget.SCENE_CAMERA else CameraControlTarget.VIEWPORT
+                    val aspect = if (state.cameraPreviewFullscreen) {
+                        state.effectiveAspectRatio()
+                    } else {
+                        curW.toFloat() / curH.toFloat()
+                    }
 
-                    val targetBase = if (state.cameraControlTarget == CameraControlTarget.SCENE_CAMERA) {
+                    val targetBase = if (useSceneCam) {
                         state.sceneCamera
                     } else {
                         state.editorCamera
@@ -510,14 +517,14 @@ class StudioGLSurfaceView(
                         nowNs = nowNs
                     )
 
-                    val smoothedRig = if (lastControlTarget != state.cameraControlTarget) {
-                        lastControlTarget = state.cameraControlTarget
+                    val smoothedRig = if (lastControlTarget != renderTargetKey) {
+                        lastControlTarget = renderTargetKey
                         cameraSmoother.snapTo(targetRig)
                     } else {
                         cameraSmoother.step(
                             target = targetRig,
                             dtSec = dtSec,
-                            stiffness = if (state.cameraAnimation.isPlaying) 65f else 24f,
+                            stiffness = if (state.cameraAnimation.isPlaying) 65f else 26f,
                             preserveExactContinuousAzimuth = state.cameraAnimation.isPlaying
                         )
                     }

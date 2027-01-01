@@ -96,6 +96,15 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
     }
 
     private var shadowProgram = 0
+    private var threeDShadowProgram = 0
+    private var tdsMvpLoc = -1
+    private var tdsColorLoc = -1
+    private var tdsUseTexLoc = -1
+    private var tdsTexLoc = -1
+    private var tdsHardnessLoc = -1
+    private val tempShadowMat = FloatArray(16)
+    private val tempShadowProj = FloatArray(16)
+    private val tempShadowColor = FloatArray(4)
     private var shadowLightMvpLoc = -1
     private var litProgram = 0
     private var litUniforms: LitUniforms? = null
@@ -116,6 +125,8 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
 
     private var shadowFbo = 0
     private var shadowDepthTex = 0
+    private var lastShadowCacheKey: Int = 0
+    private var shadowMapValid: Boolean = false
 
     private var dofFbo = 0
     private var dofColorTex = 0
@@ -233,6 +244,13 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
     fun initGL() {
         shadowProgram = StudioShaders.linkProgram(StudioShaders.SHADOW_VERTEX, StudioShaders.SHADOW_FRAGMENT)
         shadowLightMvpLoc = GLES30.glGetUniformLocation(shadowProgram, "uLightMVP")
+
+        threeDShadowProgram = StudioShaders.linkProgram(StudioShaders.THREE_D_SHADOW_VERTEX, StudioShaders.THREE_D_SHADOW_FRAGMENT)
+        tdsMvpLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uMVP")
+        tdsColorLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uShadowColor")
+        tdsUseTexLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uUseTexture")
+        tdsTexLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uTexture")
+        tdsHardnessLoc = GLES30.glGetUniformLocation(threeDShadowProgram, "uHardness")
 
         litProgram = StudioShaders.linkProgram(StudioShaders.LIT_VERTEX, StudioShaders.LIT_FRAGMENT)
         litUniforms = LitUniforms(litProgram)
@@ -426,6 +444,11 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
             state.lightSettings.intensity
         }
 
+        // Always clear scissor state before shadow pass and main viewport calculations
+        GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+
+        val lookingThroughSceneCam = isPreviewFeed || state.cameraPreviewFullscreen ||
+            state.cameraControlTarget == CameraControlTarget.SCENE_CAMERA
         val cropMode = isPreviewFeed || state.cameraPreviewFullscreen
         val vpX: Int
         val vpY: Int
@@ -454,10 +477,10 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         }
 
         val trackingTarget = state.combinedSelectionCenter()
-        val cam = if (precomputedCam != null && !isPreviewFeed) {
+        val cam = if (precomputedCam != null) {
             precomputedCam
         } else {
-            val effectiveRig = if (cropMode || state.cameraControlTarget == CameraControlTarget.SCENE_CAMERA) {
+            val effectiveRig = if (lookingThroughSceneCam) {
                 CameraMath.applyAnimation(state.sceneCamera, state.cameraAnimation, trackingTarget, nowNs)
             } else {
                 CameraMath.applyAnimation(state.editorCamera, state.cameraAnimation, trackingTarget, nowNs)
@@ -477,7 +500,14 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         Matrix.multiplyMM(tempLightVP, 0, tempLightProj, 0, tempLightView, 0)
 
         if (state.renderSettings.object3dShadows) {
-            renderShadowPass(state, tempLightVP, cam)
+            val shadowKey = computeShadowCacheKey(state, lightDir, lDist, cam)
+            if (!shadowMapValid || shadowKey != lastShadowCacheKey) {
+                renderShadowPass(state, tempLightVP, cam)
+                lastShadowCacheKey = shadowKey
+                shadowMapValid = true
+            }
+        } else {
+            shadowMapValid = false
         }
 
         val dofTargetW = (vpW / 2).coerceAtLeast(1)
@@ -566,6 +596,13 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
             }
         }
 
+        // Render per-object 3D Shadows (TZ Photo Editor 3D Shadow tool ported into OpenGL 3D space)
+        for (i in 0 until state.objects.size) {
+            val obj = state.objects[i]
+            if (!state.isEffectivelyVisible(obj) || !obj.threeDShadow.enabled || obj.threeDShadow.opacity <= 0.01f || obj.opacity <= 0.01f) continue
+            drawThreeDShadowForObject(obj, cam, isNatural)
+        }
+
         for (i in 0 until visibleOpaque.size) {
             drawSceneObjectItem(visibleOpaque[i], state, cam, lightDir, lightColor, lightIntensity, cropMode, isNatural, atmos, fogDensity)
         }
@@ -573,7 +610,7 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
             drawSceneObjectItem(visibleTransparent[i], state, cam, lightDir, lightColor, lightIntensity, cropMode, isNatural, atmos, fogDensity)
         }
 
-        if (!cropMode && state.renderSettings.showSceneCameraObject) {
+        if (!lookingThroughSceneCam && state.renderSettings.showSceneCameraObject) {
             drawSceneCameraVisual(state, cam, tempLightVP, lightDir, lightColor, lightIntensity, atmos, fogDensity, nowNs)
         }
 
@@ -611,7 +648,7 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         }
 
         if (!cropMode) {
-            val camSelected = state.sceneCameraSelected && state.renderSettings.showSceneCameraObject
+            val camSelected = !lookingThroughSceneCam && state.sceneCameraSelected && state.renderSettings.showSceneCameraObject
             val gizmoCenter = if (camSelected) {
                 CameraMath.computeEye(CameraMath.applyAnimation(state.sceneCamera, state.cameraAnimation, trackingTarget, nowNs))
             } else {
@@ -633,6 +670,133 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         if (cropMode) {
             GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
         }
+    }
+
+    private fun drawThreeDShadowForObject(
+        obj: SceneObject,
+        cam: ComputedCamera,
+        isNatural: Boolean
+    ) {
+        if (threeDShadowProgram == 0) return
+        val cfg = obj.threeDShadow
+        val mKey = obj.meshKey ?: AssetRegistry.keyForPrimitive(obj.type)
+        val mesh = AssetRegistry.meshes[mKey] ?: return
+        val gpu = ensureGpuMesh(mKey, mesh)
+
+        // Base object model matrix in 3D space
+        buildModelMatrix(obj, cam, tempModel)
+
+        val rad = Math.toRadians(cfg.angleDeg.toDouble())
+        val dirX = kotlin.math.sin(rad).toFloat()
+        val dirZ = -kotlin.math.cos(rad).toFloat()
+
+        // Map TZ pixel ranges into studio 3D world units
+        val distWorld = (cfg.distance / 700f) * 2.8f
+        val offXWorld = (cfg.offsetX / 500f) * 2.5f
+        val offZWorld = (cfg.offsetY / 500f) * 2.5f
+
+        val baseY = if (cfg.preset == com.example.model.ThreeDShadowPreset.ATTACHED) {
+            (obj.transform.position.y.coerceAtLeast(0f)) + 0.012f
+        } else {
+            0.012f
+        }
+
+        val effectiveStretch = when (cfg.preset) {
+            com.example.model.ThreeDShadowPreset.ATTACHED -> cfg.stretch.coerceIn(0.15f, 3.5f)
+            com.example.model.ThreeDShadowPreset.EXTRUDED_PROJECTION -> (cfg.stretch * 1.45f).coerceIn(0.25f, 4.5f)
+            com.example.model.ThreeDShadowPreset.FLOOR_LINE -> (cfg.stretch * 0.28f).coerceIn(0.10f, 1.2f)
+        }
+        val expandScale = 1.0f + cfg.expand.coerceIn(0f, 2.0f) * 0.65f
+        val skew = when (cfg.preset) {
+            com.example.model.ThreeDShadowPreset.FLOOR_LINE -> 0.22f
+            com.example.model.ThreeDShadowPreset.EXTRUDED_PROJECTION -> 0.95f * effectiveStretch
+            com.example.model.ThreeDShadowPreset.ATTACHED -> 0.72f * effectiveStretch
+        }
+
+        // Planar floor-projection matrix: collapses world Y into baseY and shears along shadow angle
+        val px = obj.transform.position.x + dirX * distWorld + offXWorld
+        val pz = obj.transform.position.z + dirZ * distWorld + offZWorld
+        val py = baseY
+
+        // Column-major planar shadow projection matrix
+        tempShadowProj[0] = expandScale; tempShadowProj[4] = dirX * skew; tempShadowProj[8] = 0f;           tempShadowProj[12] = px - obj.transform.position.x * expandScale - baseY * dirX * skew
+        tempShadowProj[1] = 0f;          tempShadowProj[5] = 0.008f;      tempShadowProj[9] = 0f;           tempShadowProj[13] = py
+        tempShadowProj[2] = 0f;          tempShadowProj[6] = dirZ * skew; tempShadowProj[10] = expandScale; tempShadowProj[14] = pz - obj.transform.position.z * expandScale - baseY * dirZ * skew
+        tempShadowProj[3] = 0f;          tempShadowProj[7] = 0f;          tempShadowProj[11] = 0f;          tempShadowProj[15] = 1f
+
+        val baseAlpha = (cfg.opacity.coerceIn(0f, 1f) * obj.opacity.coerceIn(0f, 1f)).coerceIn(0f, 0.95f)
+        if (cfg.autoColor) {
+            tempShadowColor[0] = if (isNatural) 0.04f else 0.015f
+            tempShadowColor[1] = if (isNatural) 0.05f else 0.015f
+            tempShadowColor[2] = if (isNatural) 0.09f else 0.025f
+        } else {
+            val c = cfg.manualColorArgb
+            tempShadowColor[0] = ((c shr 16) and 0xFF) / 255f
+            tempShadowColor[1] = ((c shr 8) and 0xFF) / 255f
+            tempShadowColor[2] = (c and 0xFF) / 255f
+        }
+
+        val texKey = obj.textureKey ?: mesh.textureKey
+        val gpuTexId = if (texKey != null) ensureGpuTexture(texKey, repeat = false) else 0
+        val useTex = (obj.type == ObjectType.IMAGE_2D && gpuTexId != 0)
+
+        GLES30.glUseProgram(threeDShadowProgram)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
+        GLES30.glDepthMask(false)
+        GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
+        GLES30.glPolygonOffset(-1.5f, -2.0f)
+
+        GLES30.glUniform1f(tdsHardnessLoc, cfg.hardness.coerceIn(0f, 1f))
+        if (useTex) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, gpuTexId)
+            GLES30.glUniform1i(tdsTexLoc, 0)
+            GLES30.glUniform1i(tdsUseTexLoc, 1)
+        } else {
+            GLES30.glUniform1i(tdsUseTexLoc, 0)
+        }
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, gpu.vbo)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 8 * 4, 0)
+        GLES30.glEnableVertexAttribArray(2)
+        GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, 8 * 4, 6 * 4)
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, gpu.ebo)
+
+        val blurAmt = (cfg.blur / 100f).coerceIn(0f, 1f) * (1.0f - cfg.hardness.coerceIn(0f, 1f) * 0.55f)
+        val passCount = if (blurAmt > 0.08f) 5 else 1
+        val spread = blurAmt * 0.22f
+        val perPassAlpha = if (passCount == 1) baseAlpha else (baseAlpha / (passCount * 0.62f)).coerceIn(0f, 0.90f)
+        tempShadowColor[3] = perPassAlpha
+        GLES30.glUniform4fv(tdsColorLoc, 1, tempShadowColor, 0)
+
+        for (p in 0 until passCount) {
+            val ox: Float
+            val oz: Float
+            when (p) {
+                0 -> { ox = 0f; oz = 0f }
+                1 -> { ox = spread; oz = 0f }
+                2 -> { ox = -spread; oz = 0f }
+                3 -> { ox = 0f; oz = spread }
+                else -> { ox = 0f; oz = -spread }
+            }
+            tempShadowProj[12] = px - obj.transform.position.x * expandScale - baseY * dirX * skew + ox
+            tempShadowProj[14] = pz - obj.transform.position.z * expandScale - baseY * dirZ * skew + oz
+            Matrix.multiplyMM(tempShadowMat, 0, tempShadowProj, 0, tempModel, 0)
+            Matrix.multiplyMM(tempMvp, 0, cam.viewProjMatrix, 0, tempShadowMat, 0)
+            GLES30.glUniformMatrix4fv(tdsMvpLoc, 1, false, tempMvp, 0)
+            GLES30.glDrawElements(GLES30.GL_TRIANGLES, gpu.indexCount, GLES30.GL_UNSIGNED_INT, 0)
+        }
+
+        GLES30.glDisableVertexAttribArray(0)
+        GLES30.glDisableVertexAttribArray(2)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
+        GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
+        GLES30.glDepthMask(true)
+        GLES30.glDisable(GLES30.GL_BLEND)
     }
 
     private fun drawSceneObjectItem(
@@ -683,6 +847,38 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
             fogDensity = fogDensity,
             forceBlend = alpha < 0.999f
         )
+    }
+
+    private fun computeShadowCacheKey(
+        state: StudioUiState,
+        lightDir: Vec3,
+        lDist: Float,
+        cam: ComputedCamera
+    ): Int {
+        var h = 17
+        h = 31 * h + lightDir.x.toBits()
+        h = 31 * h + lightDir.y.toBits()
+        h = 31 * h + lightDir.z.toBits()
+        h = 31 * h + lDist.toBits()
+        h = 31 * h + if (state.renderSettings.image2dShadows) 1 else 0
+        h = 31 * h + state.objects.size
+        var hasFollowObj = false
+        for (i in 0 until state.objects.size) {
+            val o = state.objects[i]
+            h = 31 * h + o.id.hashCode()
+            h = 31 * h + if (state.isEffectivelyVisible(o)) 1 else 0
+            h = 31 * h + if (o.castShadow) 1 else 0
+            h = 31 * h + o.transform.hashCode()
+            if (o.followCameraMode != FollowCameraMode.OFF) {
+                hasFollowObj = true
+            }
+        }
+        if (hasFollowObj) {
+            // Re-render shadows when billboarded objects rotate toward camera
+            h = 31 * h + (cam.eye.x * 20f).toInt()
+            h = 31 * h + (cam.eye.z * 20f).toInt()
+        }
+        return h
     }
 
     private fun renderShadowPass(state: StudioUiState, lightVP: FloatArray, cam: ComputedCamera) {
@@ -833,7 +1029,6 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         fogDensity: Float,
         nowNs: Long
     ) {
-        val rigMesh = AssetRegistry.meshes[AssetRegistry.KEY_CAMERA_RIG] ?: return
         val sc = CameraMath.applyAnimation(state.sceneCamera, state.cameraAnimation, state.combinedSelectionCenter(), nowNs)
         val scComputed = CameraMath.compute(sc, state.effectiveAspectRatio())
 
@@ -845,25 +1040,52 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         )
         Matrix.invertM(tempCamWorld, 0, tempLookAt, 0)
 
-        drawMeshObject(
-            meshKey = AssetRegistry.KEY_CAMERA_RIG,
-            mesh = rigMesh,
-            modelMatrix = tempCamWorld,
-            cam = cam,
-            lightVP = lightVP,
-            lightDir = lightDir,
-            lightColor = lightColor,
-            lightIntensity = lightIntensity,
-            baseColor = camRigBaseColor,
-            textureKey = null,
-            enableShadows = false,
-            doubleSided = false,
-            isSelected = state.sceneCameraSelected,
-            unlitImage = false,
-            isNatural = state.environmentMode == EnvironmentMode.NATURAL,
-            atmos = atmos,
-            fogDensity = fogDensity
-        )
+        val glbParts = AssetRegistry.cameraRigParts
+        if (glbParts.isNotEmpty()) {
+            for (i in 0 until glbParts.size) {
+                val part = glbParts[i]
+                drawMeshObject(
+                    meshKey = part.key,
+                    mesh = part.mesh,
+                    modelMatrix = tempCamWorld,
+                    cam = cam,
+                    lightVP = lightVP,
+                    lightDir = lightDir,
+                    lightColor = lightColor,
+                    lightIntensity = lightIntensity,
+                    baseColor = part.baseColor,
+                    textureKey = part.mesh.textureKey,
+                    enableShadows = false,
+                    doubleSided = false,
+                    isSelected = state.sceneCameraSelected,
+                    unlitImage = false,
+                    isNatural = state.environmentMode == EnvironmentMode.NATURAL,
+                    atmos = atmos,
+                    fogDensity = fogDensity
+                )
+            }
+        } else {
+            val rigMesh = AssetRegistry.meshes[AssetRegistry.KEY_CAMERA_RIG] ?: return
+            drawMeshObject(
+                meshKey = AssetRegistry.KEY_CAMERA_RIG,
+                mesh = rigMesh,
+                modelMatrix = tempCamWorld,
+                cam = cam,
+                lightVP = lightVP,
+                lightDir = lightDir,
+                lightColor = lightColor,
+                lightIntensity = lightIntensity,
+                baseColor = camRigBaseColor,
+                textureKey = null,
+                enableShadows = false,
+                doubleSided = false,
+                isSelected = state.sceneCameraSelected,
+                unlitImage = false,
+                isNatural = state.environmentMode == EnvironmentMode.NATURAL,
+                atmos = atmos,
+                fogDensity = fogDensity
+            )
+        }
 
         val fLen = 1.15f
         val halfH = fLen * tan(Math.toRadians(sc.fovDeg * 0.5)).toFloat()

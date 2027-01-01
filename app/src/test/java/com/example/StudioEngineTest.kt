@@ -135,4 +135,112 @@ class StudioEngineTest {
         assertEquals(startEye.y, rotatedEye.y, 1e-3f)
         assertEquals(startEye.z, rotatedEye.z, 1e-3f)
     }
+
+    @Test
+    fun `auto focus frames selected subject and clears focus distance to auto`() {
+        val vm = StudioViewModel()
+        val id = vm.uiState.value.objects.first().id
+        val shifted = vm.uiState.value.objects.first().transform.copy(
+            position = Vec3(3.5f, 1.2f, -2.0f)
+        )
+        vm.updateSelectedTransform(shifted)
+        vm.setFocusDistance(9.0f, forceSceneCam = true)
+        vm.setCameraControlTarget(com.example.model.CameraControlTarget.SCENE_CAMERA)
+
+        vm.focusActiveCameraOnSubject(forceSceneCam = true)
+        val sc = vm.uiState.value.sceneCamera
+        assertEquals(3.5f, sc.panX, 1e-3f)
+        assertEquals(1.7f, sc.panY, 1e-3f) // starter cube height 1.0 -> center y = 1.2 + 0.5
+        assertEquals(-2.0f, sc.panZ, 1e-3f)
+        assertEquals(0f, sc.focusDistance, 1e-4f)
+        assertTrue(sc.distance in 1.6f..28f)
+        assertTrue(!vm.uiState.value.sceneCameraSelected)
+        assertTrue(vm.uiState.value.selectedIds.contains(id))
+    }
+
+    @Test
+    fun `switching to scene camera clears camera object selection`() {
+        val vm = StudioViewModel()
+        val startEye = CameraMath.computeEye(vm.uiState.value.sceneCamera)
+        vm.handleViewportTap(com.example.engine.Ray(Vec3(startEye.x, startEye.y, startEye.z + 2f), Vec3(0f, 0f, -1f)))
+        assertTrue(vm.uiState.value.sceneCameraSelected)
+
+        vm.setCameraControlTarget(com.example.model.CameraControlTarget.SCENE_CAMERA)
+        assertTrue(!vm.uiState.value.sceneCameraSelected)
+    }
+
+    @Test
+    fun `center free gizmo drag stays bounded even on large single touch jump`() {
+        val vm = StudioViewModel()
+        val startPos = vm.uiState.value.objects.first().transform.position
+        val identityVp = FloatArray(16)
+        identityVp[0] = 1f; identityVp[5] = 1f; identityVp[10] = 1f; identityVp[15] = 1f
+
+        vm.beginGizmoTransform(com.example.engine.GizmoHandle.CENTER_FREE)
+        vm.handleGizmoDrag(
+            handle = com.example.engine.GizmoHandle.CENTER_FREE,
+            dx = 5000f,
+            dy = -5000f,
+            viewW = 1080f,
+            viewH = 1920f,
+            vpMatrix = identityVp,
+            camEye = CameraMath.computeEye(vm.uiState.value.editorCamera)
+        )
+        vm.endGizmoTransform()
+
+        val endPos = vm.uiState.value.objects.first().transform.position
+        val distMoved = kotlin.math.sqrt(
+            (endPos.x - startPos.x) * (endPos.x - startPos.x) +
+                (endPos.y - startPos.y) * (endPos.y - startPos.y) +
+                (endPos.z - startPos.z) * (endPos.z - startPos.z)
+        )
+        assertTrue("Expected bounded drag movement, got $distMoved", distMoved < 1.5f)
+        assertTrue("Expected non-zero drag movement", distMoved > 0.01f)
+    }
+
+    @Test
+    fun `three d shadow config updates presets parameters color and resets cleanly`() {
+        val vm = StudioViewModel()
+        val firstObj = vm.uiState.value.objects.first()
+        assertFalse(firstObj.threeDShadow.enabled)
+        assertEquals(com.example.model.ThreeDShadowPreset.ATTACHED, firstObj.threeDShadow.preset)
+
+        vm.selectSingleObject(firstObj.id)
+        vm.updateSelectedThreeDShadow {
+            it.copy(
+                enabled = true,
+                preset = com.example.model.ThreeDShadowPreset.EXTRUDED_PROJECTION,
+                opacity = 0.8f,
+                stretch = 2.1f,
+                expand = 0.4f,
+                hardness = 0.7f,
+                blur = 35f,
+                angleDeg = 120f,
+                distance = 220f,
+                offsetX = 45f,
+                offsetY = -30f,
+                autoColor = false,
+                manualColorArgb = 0xFF1E3A8AL
+            )
+        }
+
+        val updated = vm.uiState.value.objects.first { it.id == firstObj.id }.threeDShadow
+        assertTrue(updated.enabled)
+        assertEquals(com.example.model.ThreeDShadowPreset.EXTRUDED_PROJECTION, updated.preset)
+        assertEquals(0.8f, updated.opacity, 1e-4f)
+        assertEquals(2.1f, updated.stretch, 1e-4f)
+        assertEquals(0.4f, updated.expand, 1e-4f)
+        assertEquals(0.7f, updated.hardness, 1e-4f)
+        assertEquals(35f, updated.blur, 1e-4f)
+        assertEquals(120f, updated.angleDeg, 1e-4f)
+        assertEquals(220f, updated.distance, 1e-4f)
+        assertEquals(45f, updated.offsetX, 1e-4f)
+        assertEquals(-30f, updated.offsetY, 1e-4f)
+        assertFalse(updated.autoColor)
+        assertEquals(0xFF1E3A8AL, updated.manualColorArgb)
+
+        vm.resetSelectedThreeDShadow()
+        val reset = vm.uiState.value.objects.first { it.id == firstObj.id }.threeDShadow
+        assertEquals(com.example.model.ThreeDShadowConfig(), reset)
+    }
 }

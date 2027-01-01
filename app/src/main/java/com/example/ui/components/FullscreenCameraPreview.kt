@@ -75,6 +75,7 @@ fun FullscreenCameraPreviewOverlay(
     onSetDuration: (Float) -> Unit,
     onSelectMovementPreset: (CameraMovementPreset) -> Unit,
     onSetSubjectTracking: (Boolean) -> Unit,
+    onFocusSubject: () -> Unit = {},
     onSetSelectedFollowMode: (FollowCameraMode) -> Unit = {},
     onSetGlobal2DFollowMode: (FollowCameraMode) -> Unit = {},
     onSetGlobalAllFollowMode: (FollowCameraMode) -> Unit = {}
@@ -182,6 +183,7 @@ fun FullscreenCameraPreviewOverlay(
                         onSetDuration = onSetDuration,
                         onSelectMovementPreset = onSelectMovementPreset,
                         onSetSubjectTracking = onSetSubjectTracking,
+                        onFocusSubject = onFocusSubject,
                         onSetSelectedFollowMode = onSetSelectedFollowMode,
                         onSetGlobal2DFollowMode = onSetGlobal2DFollowMode,
                         onSetGlobalAllFollowMode = onSetGlobalAllFollowMode

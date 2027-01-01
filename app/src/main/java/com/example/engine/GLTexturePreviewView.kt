@@ -143,7 +143,7 @@ class GLTexturePreviewView(
                     val smoothedRig = cameraSmoother.step(
                         target = targetRig,
                         dtSec = dtSec,
-                        stiffness = if (state.cameraAnimation.isPlaying) 65f else 24f,
+                        stiffness = if (state.cameraAnimation.isPlaying) 65f else 28f,
                         preserveExactContinuousAzimuth = state.cameraAnimation.isPlaying
                     )
                     val precomputedCam = CameraMath.compute(smoothedRig, state.effectiveAspectRatio())

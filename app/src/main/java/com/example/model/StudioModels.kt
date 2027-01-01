@@ -44,6 +44,28 @@ enum class FollowCameraMode(val label: String, val shortLabel: String) {
     FULL_SCREEN("Screen Lock", "Screen")
 }
 
+enum class ThreeDShadowPreset(val label: String) {
+    ATTACHED("Attached"),
+    EXTRUDED_PROJECTION("Shape"),
+    FLOOR_LINE("Floor Line")
+}
+
+data class ThreeDShadowConfig(
+    val enabled: Boolean = false,
+    val preset: ThreeDShadowPreset = ThreeDShadowPreset.ATTACHED,
+    val opacity: Float = 0.65f,       // 0f..1f (0..100%)
+    val stretch: Float = 1.15f,       // 0.15f..3.50f (15..350%)
+    val expand: Float = 0.10f,        // 0f..2.0f (0..200%)
+    val hardness: Float = 0.55f,      // 0f..1f (0..100%)
+    val blur: Float = 18f,            // 0f..100f
+    val angleDeg: Float = 35f,        // 0f..360f
+    val distance: Float = 0f,         // 0f..700f (mapped to world units in 3D space)
+    val offsetX: Float = 0f,          // -500f..500f
+    val offsetY: Float = 0f,          // -500f..500f
+    val autoColor: Boolean = true,
+    val manualColorArgb: Long = 0xFF000000
+)
+
 data class SceneObject(
     val id: String,
     val name: String,
@@ -54,6 +76,7 @@ data class SceneObject(
     val visible: Boolean = true,
     val locked: Boolean = false,
     val castShadow: Boolean = true,
+    val threeDShadow: ThreeDShadowConfig = ThreeDShadowConfig(),
     val followCameraMode: FollowCameraMode = FollowCameraMode.OFF,
     val groupId: String? = null,
     val textureKey: String? = null,

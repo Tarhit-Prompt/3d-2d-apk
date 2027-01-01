@@ -41,6 +41,10 @@ class MainActivity : ComponentActivity() {
         )
         displayManager = getSystemService(DisplayManager::class.java)
         requestHighestRefreshRate()
+        val appCtx = applicationContext
+        Thread({
+            com.example.engine.ModelImporter.loadCameraRigFromAssets(appCtx)
+        }, "CameraRigLoader").start()
 
         setContent {
             StudioTheme {
