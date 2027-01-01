@@ -820,31 +820,51 @@ class StudioViewModel : ViewModel() {
         val meshProvider: () -> com.example.engine.MeshData
     )
 
-    fun addPrimitive(type: ObjectType) {
-        val count = _uiState.value.objects.count { it.type == type } + 1
-        val offset = ((_uiState.value.objects.size % 5) - 2) * 0.55f
-        val mesh = AssetRegistry.meshes[AssetRegistry.keyForPrimitive(type)]
-        val palette = listOf(0xFFE8E9ECL, 0xFFC4C6CCL, 0xFF4F7DF3L, 0xFF4ADE80L, 0xFFE5484DL)
-        val color = palette[_uiState.value.objects.size % palette.size]
+    private fun computeSideBySideSpawnPosition(
+        existingObjects: List<SceneObject>,
+        newBoundsMin: Vec3,
+        gap: Float = 0.45f
+    ): Vec3 {
+        if (existingObjects.isEmpty()) return Vec3(0f, 0f, 0f)
+        val rightmostEdge = existingObjects.maxOfOrNull { existing ->
+            val scaledMaxX = maxOf(
+                existing.localBoundsMin.x * existing.transform.scale.x,
+                existing.localBoundsMax.x * existing.transform.scale.x
+            )
+            existing.transform.position.x + scaledMaxX
+        } ?: 0f
+        return Vec3(rightmostEdge + gap - newBoundsMin.x, 0f, 0f)
+    }
 
-        val obj = SceneObject(
-            id = UUID.randomUUID().toString(),
-            name = "${type.label} $count",
-            type = type,
-            transform = Transform3D(position = Vec3(offset, 0f, 0f)),
-            colorArgb = color,
-            localBoundsMin = mesh?.minBounds ?: Vec3(-0.5f, 0f, -0.5f),
-            localBoundsMax = mesh?.maxBounds ?: Vec3(0.5f, 1f, 0.5f)
-        )
-        _uiState.update {
-            it.copy(
-                objects = it.objects + obj,
+    fun addPrimitive(type: ObjectType) {
+        val mesh = AssetRegistry.meshes[AssetRegistry.keyForPrimitive(type)]
+        val boundsMin = mesh?.minBounds ?: Vec3(-0.5f, 0f, -0.5f)
+        val boundsMax = mesh?.maxBounds ?: Vec3(0.5f, 1f, 0.5f)
+        val palette = listOf(0xFFE8E9ECL, 0xFFC4C6CCL, 0xFF4F7DF3L, 0xFF4ADE80L, 0xFFE5484DL)
+        var addedName = ""
+
+        _uiState.update { state ->
+            val count = state.objects.count { it.type == type } + 1
+            val color = palette[state.objects.size % palette.size]
+            val spawnPos = computeSideBySideSpawnPosition(state.objects, boundsMin)
+            val obj = SceneObject(
+                id = UUID.randomUUID().toString(),
+                name = "${type.label} $count",
+                type = type,
+                transform = Transform3D(position = spawnPos),
+                colorArgb = color,
+                localBoundsMin = boundsMin,
+                localBoundsMax = boundsMax
+            )
+            addedName = obj.name
+            state.copy(
+                objects = state.objects + obj,
                 sceneCameraSelected = false,
                 selectedIds = setOf(obj.id),
                 activeSheet = ActiveSheet.NONE
             )
         }
-        showStatus("Added ${obj.name}")
+        showStatus("Added $addedName")
     }
 
     fun import2DImage(context: Context, uri: Uri) {
@@ -859,30 +879,36 @@ class StudioViewModel : ViewModel() {
             val texKey = "img_${System.nanoTime()}"
             AssetRegistry.putBitmap(texKey, loaded.bitmap)
             val meshKey = AssetRegistry.ensureImageQuadMesh(loaded.aspectRatio)
-            val mesh = AssetRegistry.meshes[meshKey]!!
+            val mesh = AssetRegistry.meshes[meshKey] ?: run {
+                showStatus("Failed to prepare 2D image mesh")
+                return@launch
+            }
+            var importedName = ""
 
-            val obj = SceneObject(
-                id = UUID.randomUUID().toString(),
-                name = loaded.displayName.substringBeforeLast('.').ifBlank { "2D Image" },
-                type = ObjectType.IMAGE_2D,
-                transform = Transform3D(position = Vec3(0f, 0f, 0f)), // bottom edge strictly flush on Y=0
-                colorArgb = 0xFFFFFFFF,
-                castShadow = true, // Controlled globally by renderSettings.image2dShadows (false by default)
-                textureKey = texKey,
-                meshKey = meshKey,
-                aspectRatio = loaded.aspectRatio,
-                localBoundsMin = mesh.minBounds,
-                localBoundsMax = mesh.maxBounds
-            )
-            _uiState.update {
-                it.copy(
-                    objects = it.objects + obj,
+            _uiState.update { state ->
+                val spawnPos = computeSideBySideSpawnPosition(state.objects, mesh.minBounds)
+                val obj = SceneObject(
+                    id = UUID.randomUUID().toString(),
+                    name = loaded.displayName.substringBeforeLast('.').ifBlank { "2D Image" },
+                    type = ObjectType.IMAGE_2D,
+                    transform = Transform3D(position = spawnPos), // side-by-side & bottom edge strictly flush on Y=0
+                    colorArgb = 0xFFFFFFFF,
+                    castShadow = true, // Controlled globally by renderSettings.image2dShadows (false by default)
+                    textureKey = texKey,
+                    meshKey = meshKey,
+                    aspectRatio = loaded.aspectRatio,
+                    localBoundsMin = mesh.minBounds,
+                    localBoundsMax = mesh.maxBounds
+                )
+                importedName = obj.name
+                state.copy(
+                    objects = state.objects + obj,
                     sceneCameraSelected = false,
                     selectedIds = setOf(obj.id),
                     activeSheet = ActiveSheet.NONE
                 )
             }
-            showStatus("Imported ${obj.name} (${loaded.bitmap.width}×${loaded.bitmap.height})")
+            showStatus("Imported $importedName (${loaded.bitmap.width}×${loaded.bitmap.height})")
         }
     }
 
@@ -897,27 +923,30 @@ class StudioViewModel : ViewModel() {
             }
             val meshKey = "model_${System.nanoTime()}"
             AssetRegistry.putMesh(meshKey, result.meshData)
+            var importedName = ""
 
-            val obj = SceneObject(
-                id = UUID.randomUUID().toString(),
-                name = result.name,
-                type = ObjectType.MODEL_3D,
-                transform = Transform3D(position = Vec3(0f, 0f, 0f)),
-                colorArgb = 0xFFE4E4E7,
-                textureKey = result.textureKey,
-                meshKey = meshKey,
-                localBoundsMin = result.meshData.minBounds,
-                localBoundsMax = result.meshData.maxBounds
-            )
-            _uiState.update {
-                it.copy(
-                    objects = it.objects + obj,
+            _uiState.update { state ->
+                val spawnPos = computeSideBySideSpawnPosition(state.objects, result.meshData.minBounds)
+                val obj = SceneObject(
+                    id = UUID.randomUUID().toString(),
+                    name = result.name,
+                    type = ObjectType.MODEL_3D,
+                    transform = Transform3D(position = spawnPos), // side-by-side, never overlapping previous objects
+                    colorArgb = 0xFFE4E4E7,
+                    textureKey = result.textureKey,
+                    meshKey = meshKey,
+                    localBoundsMin = result.meshData.minBounds,
+                    localBoundsMax = result.meshData.maxBounds
+                )
+                importedName = obj.name
+                state.copy(
+                    objects = state.objects + obj,
                     sceneCameraSelected = false,
                     selectedIds = setOf(obj.id),
                     activeSheet = ActiveSheet.NONE
                 )
             }
-            showStatus("Imported 3D model: ${obj.name}")
+            showStatus("Imported 3D model: $importedName")
         }
     }
 

@@ -190,7 +190,7 @@ fun GestureGuideDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    GestureRow("Double-Tap Viewport", "Reset camera to normal perspective view")
+                    GestureRow("Double-Tap (Hand Tool)", "With Hand Tool ON, double-tap to reset view")
                     GestureRow("1-Finger Drag", "Orbit 3D viewport camera around target")
                     GestureRow("2-Finger Drag", "Pan camera horizontally and vertically")
                     GestureRow("Pinch In / Out", "Smoothly zoom camera distance")

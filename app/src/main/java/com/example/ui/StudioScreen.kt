@@ -203,7 +203,9 @@ fun StudioScreen(viewModel: StudioViewModel) {
             }
 
             override fun onDoubleTapResetView() {
-                viewModel.resetViewToNormal()
+                if (latestState.handToolEnabled) {
+                    viewModel.resetViewToNormal()
+                }
             }
 
             override fun onGizmoDragStart(handle: GizmoHandle) {
@@ -462,10 +464,10 @@ fun StudioScreen(viewModel: StudioViewModel) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.Start
                     ) {
-                        // Hand Tool button (drag to pan, double-tap resets view to 100%)
-                        Row(
+                        // Hand Tool icon-only square button (drag to pan, double-tap resets view when ON)
+                        Box(
                             modifier = Modifier
-                                .height(40.dp)
+                                .size(42.dp)
                                 .shadow(10.dp, RoundedCornerShape(12.dp), ambientColor = ShadowDark, spotColor = ShadowDark)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (state.handToolEnabled) TzAccentPrimary else FabFill)
@@ -475,24 +477,14 @@ fun StudioScreen(viewModel: StudioViewModel) {
                                     shape = RoundedCornerShape(12.dp)
                                 )
                                 .clickable { viewModel.toggleHandTool() }
-                                .padding(horizontal = 10.dp)
                                 .testTag("btn_hand_tool"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PanTool,
                                 contentDescription = "Hand Tool (drag to pan, double-tap to reset)",
                                 tint = if (state.handToolEnabled) IconActive else IconDefault,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Hand",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = if (state.handToolEnabled) IconActive else IconDefault
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
@@ -924,6 +916,8 @@ fun StudioScreen(viewModel: StudioViewModel) {
         CenteredStudioPopup(
             visible = isCenteredPopup && !state.cameraPreviewFullscreen,
             title = sheetTitle,
+            fixedHeight = if (state.activeSheet == ActiveSheet.CAMERA_PREVIEW) 580.dp else null,
+            maxHeightFraction = if (state.activeSheet == ActiveSheet.CAMERA_PREVIEW) 0.74f else 0.88f,
             onDismiss = { viewModel.closeBottomSheet() }
         ) {
             when (state.activeSheet) {

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BgHeader
 import com.example.ui.theme.BtnBorder
@@ -58,6 +60,7 @@ fun CenteredStudioPopup(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     maxHeightFraction: Float = 0.88f,
+    fixedHeight: Dp? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val configuration = LocalConfiguration.current
@@ -105,8 +108,15 @@ fun CenteredStudioPopup(
                 modifier = Modifier
                     .widthIn(max = 380.dp)
                     .fillMaxWidth()
-                    .wrapContentHeight()
-                    .heightIn(max = maxPopupHeight)
+                    .then(
+                        if (fixedHeight != null) {
+                            Modifier.height(minOf(fixedHeight, maxPopupHeight))
+                        } else {
+                            Modifier
+                                .wrapContentHeight()
+                                .heightIn(max = maxPopupHeight)
+                        }
+                    )
                     .clip(shape)
                     .background(BgHeader)
                     .border(width = 1.dp, color = BtnBorder, shape = shape)

@@ -308,25 +308,37 @@ fun CreditsDialog(onDismiss: () -> Unit) {
                     )
                 }
 
-                // Functional Normal Close Button (top-right, matching overall dialog polish)
-                IconButton(
-                    onClick = onDismiss,
+                // Compact Close Button with tight circular outline around the X icon
+                Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
-                        .size(38.dp)
-                        .minimumInteractiveComponentSize()
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(BtnFillStart)
-                        .border(1.dp, BtnBorder, CircleShape)
-                        .testTag("close_credits_dialog")
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onDismiss
+                        )
+                        .testTag("close_credits_dialog"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close Credits",
-                        tint = IconDefault,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(BtnFillStart)
+                            .border(1.dp, BtnBorder, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close Credits",
+                            tint = IconDefault,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
         }

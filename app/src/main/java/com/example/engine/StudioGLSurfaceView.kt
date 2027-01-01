@@ -92,6 +92,10 @@ class StudioGLSurfaceView(
         context,
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                // Only reset view on double-tap when the Hand Tool is enabled
+                if (!stateProvider().handToolEnabled) {
+                    return false
+                }
                 justDoubleTapped = true
                 activeGizmoHandle = GizmoHandle.NONE
                 listener.onDoubleTapResetView()

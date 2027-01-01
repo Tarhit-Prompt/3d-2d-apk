@@ -130,6 +130,15 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         .asFloatBuffer()
     private var bboxVbo = 0
     private val tempBboxCorners = FloatArray(8 * 3)
+    private val tempBboxXs = FloatArray(2)
+    private val tempBboxYs = FloatArray(2)
+    private val tempBboxZs = FloatArray(2)
+    private val bboxEdges = intArrayOf(
+        0, 1, 2, 3, 4, 5, 6, 7,
+        0, 2, 1, 3, 4, 6, 5, 7,
+        0, 4, 1, 5, 2, 6, 3, 7
+    )
+    private val tempSingleId = IntArray(1)
     private val tempBboxCornerIn = FloatArray(4)
     private val tempBboxCornerOut = FloatArray(4)
     private var shadowLightMvpLoc = -1
@@ -336,27 +345,24 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
     }
 
     private fun ensureSkyUniforms(): SkyUniforms {
-        if (skyProgram == 0) {
-            skyProgram = StudioShaders.linkProgram(StudioShaders.SKY_VERTEX, StudioShaders.SKY_FRAGMENT)
-            skyUniforms = SkyUniforms(skyProgram)
-        }
-        return skyUniforms!!
+        val current = skyUniforms
+        if (skyProgram != 0 && current != null) return current
+        skyProgram = StudioShaders.linkProgram(StudioShaders.SKY_VERTEX, StudioShaders.SKY_FRAGMENT)
+        return SkyUniforms(skyProgram).also { skyUniforms = it }
     }
 
     private fun ensureGroundUniforms(): GroundUniforms {
-        if (naturalGroundProgram == 0) {
-            naturalGroundProgram = StudioShaders.linkProgram(StudioShaders.NATURAL_GROUND_VERTEX, StudioShaders.NATURAL_GROUND_FRAGMENT)
-            groundUniforms = GroundUniforms(naturalGroundProgram)
-        }
-        return groundUniforms!!
+        val current = groundUniforms
+        if (naturalGroundProgram != 0 && current != null) return current
+        naturalGroundProgram = StudioShaders.linkProgram(StudioShaders.NATURAL_GROUND_VERTEX, StudioShaders.NATURAL_GROUND_FRAGMENT)
+        return GroundUniforms(naturalGroundProgram).also { groundUniforms = it }
     }
 
     private fun ensureDofUniforms(): DofUniforms {
-        if (dofProgram == 0) {
-            dofProgram = StudioShaders.linkProgram(StudioShaders.DOF_BOKEH_VERTEX, StudioShaders.DOF_BOKEH_FRAGMENT)
-            dofUniforms = DofUniforms(dofProgram)
-        }
-        return dofUniforms!!
+        val current = dofUniforms
+        if (dofProgram != 0 && current != null) return current
+        dofProgram = StudioShaders.linkProgram(StudioShaders.DOF_BOKEH_VERTEX, StudioShaders.DOF_BOKEH_FRAGMENT)
+        return DofUniforms(dofProgram).also { dofUniforms = it }
     }
 
     private fun initShadowFbo() {
@@ -963,25 +969,27 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
     private fun drawSelectionBoundingBox(obj: SceneObject, cam: ComputedCamera) {
         if (gizmoProgram == 0) return
         if (bboxVbo == 0) {
-            val ids = IntArray(1)
-            GLES30.glGenBuffers(1, ids, 0)
-            bboxVbo = ids[0]
+            GLES30.glGenBuffers(1, tempSingleId, 0)
+            bboxVbo = tempSingleId[0]
         }
         buildModelMatrix(obj, cam, tempModel)
         val min = obj.localBoundsMin
         val max = obj.localBoundsMax
         val pad = 0.03f
-        val xs = floatArrayOf(min.x - pad, max.x + pad)
-        val ys = floatArrayOf(min.y - pad, max.y + pad)
-        val zs = floatArrayOf(min.z - pad, max.z + pad)
+        tempBboxXs[0] = min.x - pad
+        tempBboxXs[1] = max.x + pad
+        tempBboxYs[0] = min.y - pad
+        tempBboxYs[1] = max.y + pad
+        tempBboxZs[0] = min.z - pad
+        tempBboxZs[1] = max.z + pad
 
         var ci = 0
         for (zi in 0..1) {
             for (yi in 0..1) {
                 for (xi in 0..1) {
-                    tempBboxCornerIn[0] = xs[xi]
-                    tempBboxCornerIn[1] = ys[yi]
-                    tempBboxCornerIn[2] = zs[zi]
+                    tempBboxCornerIn[0] = tempBboxXs[xi]
+                    tempBboxCornerIn[1] = tempBboxYs[yi]
+                    tempBboxCornerIn[2] = tempBboxZs[zi]
                     tempBboxCornerIn[3] = 1f
                     Matrix.multiplyMV(tempBboxCornerOut, 0, tempModel, 0, tempBboxCornerIn, 0)
                     tempBboxCorners[ci * 3] = tempBboxCornerOut[0]
@@ -993,14 +1001,9 @@ class StudioGLCore(private val shadowSize: Int = 2048) {
         }
 
         // 12 wireframe cube edges (TZ accent blue #4E8CFF)
-        val edges = intArrayOf(
-            0,1, 2,3, 4,5, 6,7,
-            0,2, 1,3, 4,6, 5,7,
-            0,4, 1,5, 2,6, 3,7
-        )
         var vi = 0
-        for (e in 0 until edges.size) {
-            val idx = edges[e] * 3
+        for (e in bboxEdges.indices) {
+            val idx = bboxEdges[e] * 3
             bboxVerts[vi++] = tempBboxCorners[idx]
             bboxVerts[vi++] = tempBboxCorners[idx + 1]
             bboxVerts[vi++] = tempBboxCorners[idx + 2]
