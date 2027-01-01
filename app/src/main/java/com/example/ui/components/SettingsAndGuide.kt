@@ -40,6 +40,7 @@ import com.example.ui.theme.BgHeader
 import com.example.ui.theme.BtnBorder
 import com.example.ui.theme.BtnFillEnd
 import com.example.ui.theme.DividerColor
+import com.example.ui.theme.IconActive
 import com.example.ui.theme.IconDefault
 import com.example.ui.theme.TextTitle
 import com.example.ui.theme.TzAccentPrimary
