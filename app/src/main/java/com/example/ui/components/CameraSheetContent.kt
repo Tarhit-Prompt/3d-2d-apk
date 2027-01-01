@@ -260,46 +260,33 @@ fun CameraSheetContent(
         } else {
             val anim = state.cameraAnimation
 
-            // Playback Controls: Play Movement / Playing, Stop, Loop checkbox
+            // Playback Controls: Single Play / Stop toggle button + Loop checkbox
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
-                    onClick = onTogglePlay,
+                    onClick = { if (anim.isPlaying) onStop() else onTogglePlay() },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (anim.isPlaying) ToolActiveBg else IconActive,
                         contentColor = if (anim.isPlaying) IconActive else BgMain
                     ),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1.4f).height(46.dp).testTag("btn_play_movement")
+                    modifier = Modifier.weight(1f).height(46.dp).testTag("btn_play_movement")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
+                        imageVector = if (anim.isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        contentDescription = if (anim.isPlaying) "Stop" else "Play Movement",
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (anim.isPlaying) "Playing" else "Play Movement",
-                        style = MaterialTheme.typography.labelLarge
+                        text = if (anim.isPlaying) "Stop" else "Play Movement",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false
                     )
-                }
-
-                OutlinedButton(
-                    onClick = onStop,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(0.9f).height(46.dp).testTag("btn_stop_movement")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Stop,
-                        contentDescription = null,
-                        tint = TextTitle,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Stop", color = TextTitle)
                 }
 
                 Row(

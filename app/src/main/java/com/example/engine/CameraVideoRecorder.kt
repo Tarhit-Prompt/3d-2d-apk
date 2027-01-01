@@ -253,7 +253,7 @@ object CameraVideoRecorder {
                     fps = fps.value,
                     bitrate = computeBitrate(width, height, fps.value)
                 )
-                core = StudioGLCore(shadowSize = 1024).also { it.initGL() }
+                core = StudioGLCore(shadowSize = 512).also { it.initGL() }
 
                 val recordStartNs = System.nanoTime()
                 var lastFrameNs = recordStartNs
@@ -386,7 +386,6 @@ object CameraVideoRecorder {
 
                 val doneValues = ContentValues().apply {
                     put(MediaStore.Video.Media.IS_PENDING, 0)
-                    put(MediaStore.Video.Media.SIZE, tempFile.length())
                     put(MediaStore.Video.Media.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
                 }
                 resolver.update(uri, doneValues, null, null)
@@ -433,6 +432,8 @@ object CameraVideoRecorder {
         private var trackIndex = -1
         private var muxerStarted = false
         private var finished = false
+        private var encoderReleased = false
+        private var muxerReleased = false
 
         fun swapAndDrain(ptsNs: Long) {
             EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, ptsNs)
@@ -444,6 +445,27 @@ object CameraVideoRecorder {
             if (finished) return
             finished = true
             drainEncoder(endOfStream = true)
+            // CRITICAL: stop & release encoder and muxer BEFORE publishVideoToMovies copies tempFile,
+            // otherwise the MP4 moov atom & buffered tail bytes are not yet flushed to disk!
+            if (!encoderReleased) {
+                encoderReleased = true
+                runCatching { encoder.stop() }
+                runCatching { encoder.release() }
+            }
+            if (!muxerReleased) {
+                muxerReleased = true
+                val wasStarted = muxerStarted
+                try {
+                    if (wasStarted) {
+                        muxer.stop()
+                    } else {
+                        throw IllegalStateException("Video encoder produced no frames")
+                    }
+                } finally {
+                    muxerStarted = false
+                    runCatching { muxer.release() }
+                }
+            }
         }
 
         fun abort() {
@@ -452,14 +474,18 @@ object CameraVideoRecorder {
 
         private fun drainEncoder(endOfStream: Boolean) {
             if (endOfStream) {
-                encoder.signalEndOfInputStream()
+                runCatching { encoder.signalEndOfInputStream() }
             }
 
+            var eosRetries = 0
+            val maxEosRetries = 250 // up to ~2.5s safety cap so finalizing can never hang forever
             while (true) {
                 val status = encoder.dequeueOutputBuffer(bufferInfo, DRAIN_TIMEOUT_US)
                 when {
                     status == MediaCodec.INFO_TRY_AGAIN_LATER -> {
                         if (!endOfStream) break
+                        eosRetries++
+                        if (eosRetries >= maxEosRetries) break
                     }
 
                     status == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
@@ -499,15 +525,20 @@ object CameraVideoRecorder {
         }
 
         fun release() {
-            runCatching { encoder.stop() }
-            runCatching { encoder.release() }
-            runCatching { inputSurface.release() }
-            runCatching {
-                if (muxerStarted) {
-                    muxer.stop()
-                }
+            if (!encoderReleased) {
+                encoderReleased = true
+                runCatching { encoder.stop() }
+                runCatching { encoder.release() }
             }
-            runCatching { muxer.release() }
+            runCatching { inputSurface.release() }
+            if (!muxerReleased) {
+                muxerReleased = true
+                if (muxerStarted) {
+                    runCatching { muxer.stop() }
+                    muxerStarted = false
+                }
+                runCatching { muxer.release() }
+            }
             if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
                 runCatching {
                     EGL14.eglMakeCurrent(

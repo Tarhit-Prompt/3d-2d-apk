@@ -145,51 +145,33 @@ fun CameraPreviewPopupContent(
             )
         }
 
-        // Symmetrical 2x2 icon-based quick control grid (zero clipped text on any screen width)
+        // Quick controls: Single Play / Stop toggle button + balanced Auto-Focus / Preview row
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Button(
+                onClick = { if (state.cameraAnimation.isPlaying) onStop() else onTogglePlay() },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (state.cameraAnimation.isPlaying) ToolActiveBg else IconActive,
+                    contentColor = if (state.cameraAnimation.isPlaying) IconActive else BgMain
+                ),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.fillMaxWidth().height(40.dp).testTag("popup_play_movement")
             ) {
-                Button(
-                    onClick = onTogglePlay,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (state.cameraAnimation.isPlaying) ToolActiveBg else IconActive,
-                        contentColor = if (state.cameraAnimation.isPlaying) IconActive else BgMain
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.weight(1f).height(40.dp).testTag("popup_play_movement")
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (state.cameraAnimation.isPlaying) "Playing" else "Play Move",
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onStop,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.weight(1f).height(40.dp)
-                ) {
-                    Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = TextTitle, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Stop",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextTitle,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                Icon(
+                    imageVector = if (state.cameraAnimation.isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    contentDescription = if (state.cameraAnimation.isPlaying) "Stop" else "Play Move",
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (state.cameraAnimation.isPlaying) "Stop" else "Play Move",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
 
             Row(

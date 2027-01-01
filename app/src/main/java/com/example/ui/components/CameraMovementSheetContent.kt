@@ -80,40 +80,29 @@ fun CameraMovementSheetContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Playback controls row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Single Play / Stop toggle button
+        Button(
+            onClick = { if (anim.isPlaying) onStop() else onTogglePlay() },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (anim.isPlaying) ToolActiveBg else TzAccentPrimary,
+                contentColor = if (anim.isPlaying) IconActive else Color.White
+            ),
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            modifier = Modifier.fillMaxWidth().height(42.dp)
         ) {
-            Button(
-                onClick = onTogglePlay,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (anim.isPlaying) ToolActiveBg else TzAccentPrimary,
-                    contentColor = if (anim.isPlaying) IconActive else Color.White
-                ),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                modifier = Modifier.weight(1f).height(40.dp)
-            ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (anim.isPlaying) "Playing" else "Play Move",
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            OutlinedButton(
-                onClick = onStop,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                modifier = Modifier.weight(0.75f).height(40.dp)
-            ) {
-                Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = TextTitle, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Stop", color = TextTitle, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
+            Icon(
+                imageVector = if (anim.isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                contentDescription = if (anim.isPlaying) "Stop" else "Play Move",
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (anim.isPlaying) "Stop" else "Play Move",
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false
+            )
         }
 
         // Quick toggles + duration
