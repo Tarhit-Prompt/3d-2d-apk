@@ -21,7 +21,7 @@ import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.ThreeSixty
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VideoCameraFront
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Button
@@ -173,7 +173,7 @@ fun CameraMovementSheetContent(
                 pair.forEach { preset ->
                     val isSelected = anim.preset == preset
                     val icon = when (preset.category) {
-                        MovementCategory.ORBIT -> Icons.Rounded.ThreeSixty
+                        MovementCategory.ORBIT -> Icons.Rounded.Refresh
                         MovementCategory.DOLLY -> Icons.Rounded.ZoomIn
                         MovementCategory.PAN_TRACK -> Icons.Rounded.VideoCameraFront
                         MovementCategory.AERIAL -> Icons.Rounded.Flight
